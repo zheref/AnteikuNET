@@ -7,7 +7,10 @@ export interface Service {
   /** Stable id derived from the name, unique across the collection. */
   id: string
   name: string
-  /** An emoji or short glyph, or a site path to an image (starts with "/"). */
+  /**
+   * A site path to an image (starts with "/", e.g. an SVG under static/icons/),
+   * an absolute http(s) image URL, or, discouraged, an emoji or short glyph.
+   */
   icon: string
   /** Full URL including port; may contain the {host} token. */
   address: string
@@ -16,6 +19,8 @@ export interface Service {
 }
 
 export interface ServiceGroup {
+  /** Unique across the collection; safe as a DOM id and a React key. */
+  id: string
   name: string | null
   services: Service[]
 }
@@ -28,12 +33,23 @@ export function slugify(value: string): string {
   return value
     .toLowerCase()
     .normalize("NFKD")
+    .replace(/\p{M}+/gu, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+/** True when the address parses as a URL once {host} stands for a real host. */
+function isValidAddress(address: string): boolean {
+  try {
+    const url = new URL(address.split(HOST_TOKEN).join("example.invalid"))
+    return url.hostname !== "" && !/\s/.test(address)
+  } catch {
+    return false
+  }
 }
 
 /** Validate the raw data file and return typed services, in file order. */
@@ -58,6 +74,9 @@ export function parseServices(raw: unknown): Service[] {
     const address = (entry.address as string).trim()
     if (!/^https?:\/\//i.test(address)) {
       throw new Error(`services[${index}].address must start with http:// or https://`)
+    }
+    if (!isValidAddress(address)) {
+      throw new Error(`services[${index}].address is not a valid URL`)
     }
     const name = (entry.name as string).trim()
     let id = slugify(name) || `service-${index + 1}`
@@ -87,15 +106,24 @@ export function displayAddress(address: string): string {
   return address.replace(/^https?:\/\//i, "").replace(/\/$/, "")
 }
 
-/** Group services by their optional group, keeping first-seen order. */
+/**
+ * Group services by their optional group, keeping first-seen order. Each group
+ * gets a unique id, de-duplicated the way parseServices de-duplicates service
+ * ids, so names that slugify alike ("Media", "media", two emoji) never share one.
+ */
 export function groupServices(services: Service[]): ServiceGroup[] {
   const groups: ServiceGroup[] = []
   const byName = new Map<string | null, ServiceGroup>()
+  const ids = new Set<string>()
   for (const service of services) {
     const key = service.group ?? null
     let group = byName.get(key)
     if (!group) {
-      group = { name: key, services: [] }
+      const stem = key === null ? "group-ungrouped" : `group-${slugify(key) || "unnamed"}`
+      let id = stem
+      for (let n = 2; ids.has(id); n++) id = `${stem}-${n}`
+      ids.add(id)
+      group = { id, name: key, services: [] }
       byName.set(key, group)
       groups.push(group)
     }
@@ -104,7 +132,7 @@ export function groupServices(services: Service[]): ServiceGroup[] {
   return groups
 }
 
-/** True when the icon names an image path rather than a glyph. */
+/** True when the icon names an image (a site path or an http(s) URL) rather than a glyph. */
 export function isImageIcon(icon: string): boolean {
   return icon.startsWith("/") || /^https?:\/\//i.test(icon)
 }

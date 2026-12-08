@@ -25,6 +25,8 @@ export interface Scheme {
   pageText: RGB
   pageTextSecondary: RGB
   focus: RGB
+  /** The colour of the drop shadows that lift glass off the page; alpha is set per shadow layer. */
+  shadow: RGB
   status: Record<"up" | "down" | "checking", { fill: RGB; text: RGB; dot: RGB }>
 }
 
@@ -44,8 +46,9 @@ export const light: Scheme = {
   pageText: [29, 29, 31],
   pageTextSecondary: [60, 60, 67],
   focus: [0, 88, 208],
+  shadow: [0, 0, 0],
   status: {
-    up: { fill: [214, 245, 223], text: [11, 93, 39], dot: [26, 158, 72] },
+    up: { fill: [214, 245, 223], text: [11, 93, 39], dot: [22, 145, 66] },
     down: { fill: [253, 226, 224], text: [161, 23, 15], dot: [217, 45, 32] },
     checking: { fill: [233, 233, 238], text: [69, 69, 75], dot: [130, 130, 138] },
   },
@@ -67,6 +70,7 @@ export const dark: Scheme = {
   pageText: [245, 245, 247],
   pageTextSecondary: [199, 199, 204],
   focus: [120, 176, 255],
+  shadow: [0, 0, 0],
   status: {
     up: { fill: [18, 57, 31], text: [126, 226, 160], dot: [61, 204, 110] },
     down: { fill: [69, 19, 15], text: [255, 155, 146], dot: [255, 99, 86] },

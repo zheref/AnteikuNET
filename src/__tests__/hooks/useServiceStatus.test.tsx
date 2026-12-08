@@ -84,6 +84,64 @@ test("skips ticks while the tab is hidden and re-checks when it returns", async 
   visibility.mockRestore()
 })
 
+test("a slow service never holds back a fast one's result (SC-2)", async () => {
+  let release: () => void = () => {}
+  const fetchImpl = jest.fn((url: string) =>
+    url.includes("slow") ? new Promise<void>(resolve => (release = resolve)) : Promise.resolve(),
+  )
+  render(
+    <Probe
+      fetchImpl={fetchImpl}
+      targets={[
+        { id: "fast", url: "http://fast/" },
+        { id: "slow", url: "http://slow/" },
+      ]}
+    />,
+  )
+  await flush()
+  expect(screen.getByTestId("fast")).toHaveTextContent("up")
+  expect(screen.getByTestId("slow")).toHaveTextContent("checking")
+  await act(async () => release())
+  expect(screen.getByTestId("slow")).toHaveTextContent("up")
+})
+
+test("an older run that settles late never overwrites a newer result (AC-3)", async () => {
+  const pending: Array<(ok: boolean) => void> = []
+  const fetchImpl = jest.fn(
+    () => new Promise<void>((resolve, reject) => pending.push(ok => (ok ? resolve() : reject(new Error())))),
+  )
+  const visibility = jest.spyOn(document, "visibilityState", "get").mockReturnValue("visible")
+  render(<Probe fetchImpl={fetchImpl} targets={[{ id: "a", url: "http://svc/" }]} />)
+  await act(async () => {
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+  expect(pending).toHaveLength(2)
+  await act(async () => pending[1](true))
+  expect(screen.getByTestId("a")).toHaveTextContent("up")
+  await act(async () => pending[0](false))
+  expect(screen.getByTestId("a")).toHaveTextContent("up")
+  visibility.mockRestore()
+})
+
+test("unmounting aborts checks in flight and ignores their results", async () => {
+  const signals: AbortSignal[] = []
+  const fetchImpl = jest.fn(
+    (_url: string, init?: RequestInit) =>
+      new Promise<void>((_resolve, reject) => {
+        signals.push(init?.signal as AbortSignal)
+        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")))
+      }),
+  )
+  const errors = jest.spyOn(console, "error").mockImplementation(() => {})
+  const { unmount } = render(<Probe fetchImpl={fetchImpl} targets={[{ id: "a", url: "http://svc/" }]} />)
+  unmount()
+  await flush()
+  expect(signals).toHaveLength(1)
+  expect(signals[0].aborted).toBe(true)
+  expect(errors).not.toHaveBeenCalled()
+  errors.mockRestore()
+})
+
 test("stops polling when unmounted", async () => {
   const fetchImpl = jest.fn(() => Promise.resolve())
   const { unmount } = render(<Probe fetchImpl={fetchImpl} targets={[{ id: "a", url: "http://svc/" }]} />)

@@ -1,7 +1,8 @@
 /*
  * AnteikuNET: Liquid Glass surfaces (Apple) moved by Material 3 Expressive
- * springs. Every colour and easing is a custom property from
- * src/theme/cssVariables.ts; nothing here hard-codes a token.
+ * springs. Every colour (shadows included) and every easing and duration is a
+ * custom property from src/theme/cssVariables.ts. Spacing and type sizes are
+ * rem literals on a 4 px grid; body copy is never below 1rem (UX-8).
  */
 
 *,
@@ -62,7 +63,8 @@ body {
   border-radius: 50%;
   filter: blur(60px);
   opacity: 1;
-  animation: ambient-drift 28s var(--motion-spatialSlow) infinite alternate;
+  /* One slow drift that settles inside five seconds (WCAG 2.2.2), then holds. */
+  animation: ambient-drift 4.8s ease-in-out 1 both;
 }
 
 .ambient__field--1 {
@@ -75,14 +77,13 @@ body {
   top: 10vmax;
   right: -20vmax;
   background: radial-gradient(circle, var(--ambient-2), transparent 70%);
-  animation-delay: -9s;
+  animation-direction: reverse;
 }
 
 .ambient__field--3 {
   bottom: -25vmax;
   left: 20vmax;
   background: radial-gradient(circle, var(--ambient-3), transparent 70%);
-  animation-delay: -18s;
 }
 
 @keyframes ambient-drift {
@@ -138,7 +139,7 @@ body {
   background: var(--glass-fill);
   color: var(--text);
   font-weight: 600;
-  font-size: 0.9375rem;
+  font-size: 1rem;
   box-shadow: inset 0 0 0 1px var(--glass-rim);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
@@ -189,8 +190,8 @@ body {
   box-shadow:
     inset 0 1px 0 0 var(--glass-rim),
     inset 0 0 0 1px var(--glass-rim),
-    0 1px 2px rgba(0, 0, 0, 0.06),
-    0 12px 32px -12px rgba(0, 0, 0, 0.28);
+    0 1px 2px rgb(var(--shadow-color) / 0.06),
+    0 12px 32px -12px rgb(var(--shadow-color) / 0.28);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   transition:
@@ -198,7 +199,8 @@ body {
     border-radius var(--motion-spatialDefault-duration) var(--motion-spatialDefault),
     box-shadow var(--motion-effectsDefault-duration) var(--motion-effectsDefault);
   animation: rise var(--motion-spatialDefault-duration) var(--motion-spatialDefault) backwards;
-  animation-delay: calc(var(--card-index, 0) * 45ms + 80ms);
+  /* The stagger is capped so the last card starts within 300 ms (UX-9). */
+  animation-delay: calc(min(var(--card-index, 0) * 30ms, 220ms) + 80ms);
 }
 
 .card:hover,
@@ -208,8 +210,8 @@ body {
   box-shadow:
     inset 0 1px 0 0 var(--glass-rim),
     inset 0 0 0 1px var(--glass-rim),
-    0 2px 4px rgba(0, 0, 0, 0.06),
-    0 20px 44px -14px rgba(0, 0, 0, 0.34);
+    0 2px 4px rgb(var(--shadow-color) / 0.06),
+    0 20px 44px -14px rgb(var(--shadow-color) / 0.34);
 }
 
 .card:active {
@@ -293,7 +295,7 @@ body {
 .card__description {
   margin: 0.5rem 0 0;
   color: var(--text-secondary);
-  font-size: 0.9375rem;
+  font-size: 1rem;
 }
 
 .card__status {
@@ -348,7 +350,8 @@ body {
 
 .status--checking .status__dot {
   background: var(--status-checking-dot);
-  animation: breathe 1.4s var(--motion-effectsDefault) infinite alternate;
+  /* Three beats (4.2 s), then still: inside WCAG 2.2.2's five seconds. */
+  animation: breathe 1.4s var(--motion-effectsDefault) 3 alternate;
 }
 
 @keyframes breathe {
@@ -366,7 +369,7 @@ body {
 .empty {
   margin: 2.5rem 0 0;
   color: var(--page-text-secondary);
-  font-size: 0.875rem;
+  font-size: 1rem;
 }
 
 /* ---- 404 ------------------------------------------------------------------- */
@@ -381,7 +384,7 @@ body {
   color: var(--text);
   box-shadow:
     inset 0 0 0 1px var(--glass-rim),
-    0 12px 32px -12px rgba(0, 0, 0, 0.28);
+    0 12px 32px -12px rgb(var(--shadow-color) / 0.28);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   animation: rise var(--motion-spatialDefault-duration) var(--motion-spatialDefault) backwards;
@@ -490,6 +493,8 @@ body {
   }
 
   .card,
+  .card:hover,
+  .card:focus-within,
   .notice,
   .summary {
     background: var(--glass-fill-opaque);
@@ -497,7 +502,7 @@ body {
     backdrop-filter: none;
     box-shadow:
       inset 0 0 0 1px var(--text-secondary),
-      0 1px 2px rgba(0, 0, 0, 0.12);
+      0 1px 2px rgb(var(--shadow-color) / 0.12);
   }
 
   .card__icon {
@@ -516,6 +521,8 @@ body {
   }
 
   .card,
+  .card:hover,
+  .card:focus-within,
   .notice,
   .summary {
     box-shadow: inset 0 0 0 2px var(--text);

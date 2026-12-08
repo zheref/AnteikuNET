@@ -13,7 +13,11 @@ export interface StatusSnapshot {
 
 /**
  * Polls every target's reachability on an interval (ANT#1 AC-2, AC-3, SC-2).
- * A hidden tab skips its tick and re-checks as soon as it is visible again.
+ * Each target's result is committed as soon as it settles, so one slow
+ * service never holds back the others. A hidden tab skips its tick and
+ * re-checks as soon as it is visible again. Runs are numbered per target: a
+ * result older than one already shown is dropped, and every request still in
+ * flight is aborted when the targets change or the component unmounts.
  */
 export function useServiceStatus(
   targets: StatusTarget[],
@@ -28,30 +32,37 @@ export function useServiceStatus(
   }))
 
   React.useEffect(() => {
-    let cancelled = false
     const ready = targets.filter((t): t is { id: string; url: string } => t.url !== null)
     if (ready.length === 0) return undefined
+    const controller = typeof AbortController === "function" ? new AbortController() : null
+    let cancelled = false
+    let run = 0
+    const shown: Record<string, number> = {}
 
-    const runChecks = async () => {
+    const runChecks = () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return
-      const results = await Promise.all(
-        ready.map(async t => [t.id, await checkReachability(t.url, { fetchImpl })] as const),
-      )
-      if (cancelled) return
-      setSnapshot(previous => ({
-        statuses: { ...previous.statuses, ...Object.fromEntries(results) },
-        lastChecked: new Date(),
-      }))
+      const thisRun = ++run
+      for (const target of ready) {
+        void checkReachability(target.url, { fetchImpl, signal: controller?.signal }).then(status => {
+          if (cancelled || (shown[target.id] ?? 0) > thisRun) return
+          shown[target.id] = thisRun
+          setSnapshot(previous => ({
+            statuses: { ...previous.statuses, [target.id]: status },
+            lastChecked: new Date(),
+          }))
+        })
+      }
     }
 
-    void runChecks()
-    const timer = setInterval(() => void runChecks(), intervalMs)
+    runChecks()
+    const timer = setInterval(runChecks, intervalMs)
     const onVisible = () => {
-      if (document.visibilityState === "visible") void runChecks()
+      if (document.visibilityState === "visible") runChecks()
     }
     document.addEventListener("visibilitychange", onVisible)
     return () => {
       cancelled = true
+      controller?.abort()
       clearInterval(timer)
       document.removeEventListener("visibilitychange", onVisible)
     }

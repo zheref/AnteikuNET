@@ -22,6 +22,14 @@ export const springs: Record<
 
 export type SpringName = keyof typeof springs
 
+/**
+ * UX-9: UI motion lands within 150-300 ms. A spring is drawn until it is within
+ * 2% of rest, clamped to that window; the last sample is pinned to 1.
+ */
+export const MIN_MOTION_MS = 150
+export const MAX_MOTION_MS = 300
+export const CSS_SETTLE_TOLERANCE = 0.02
+
 /** Unit-mass spring from 0 to 1, at rest at t = 0; t in seconds. */
 export function springPosition({ stiffness, dampingRatio }: Spring, t: number): number {
   const omega = Math.sqrt(stiffness)
@@ -50,7 +58,10 @@ function round(value: number, places: number): number {
 
 /** The spring as a CSS linear() easing and its duration in milliseconds. */
 export function springToCss(spring: Spring, samples = 32): { easing: string; durationMs: number } {
-  const duration = settleTime(spring)
+  const duration = Math.min(
+    Math.max(settleTime(spring, CSS_SETTLE_TOLERANCE), MIN_MOTION_MS / 1000),
+    MAX_MOTION_MS / 1000,
+  )
   const points: string[] = []
   for (let i = 0; i <= samples; i++) {
     const value = i === samples ? 1 : springPosition(spring, (duration * i) / samples)

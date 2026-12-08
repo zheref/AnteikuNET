@@ -1,6 +1,6 @@
 import * as React from "react"
 import type { Status } from "../lib/reachability"
-import { displayAddress, isImageIcon, Service } from "../lib/services"
+import { displayAddress, HOST_TOKEN, isImageIcon, Service } from "../lib/services"
 import StatusPill from "./StatusPill"
 
 export interface ServiceCardProps {
@@ -16,7 +16,8 @@ export interface ServiceCardProps {
  * stretched over the whole card, so selecting anywhere opens the service.
  */
 const ServiceCard: React.FC<ServiceCardProps> = ({ service, href, status, index }) => {
-  const shown = displayAddress(href ?? service.address)
+  // Before the host is known (server HTML, or no JavaScript) the raw {host} token is never shown.
+  const shown = displayAddress(href ?? service.address.split(HOST_TOKEN).join("…"))
   return (
     <li
       className="card"

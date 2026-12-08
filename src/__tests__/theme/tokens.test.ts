@@ -1,6 +1,6 @@
-import { composite, contrastRatio, relativeLuminance, RGB, rgb, rgba } from "../../theme/color"
+import { composite, contrastRatio, hex, relativeLuminance, RGB, rgb, rgba } from "../../theme/color"
 import { cssVariables } from "../../theme/cssVariables"
-import { settleTime, springPosition, springs, springToCss } from "../../theme/motion"
+import { MAX_MOTION_MS, MIN_MOTION_MS, settleTime, springPosition, springs, springToCss } from "../../theme/motion"
 import { dark, light, Scheme } from "../../theme/tokens"
 
 /** Every opaque colour the ambient layer can put behind a card in this scheme. */
@@ -42,6 +42,12 @@ describe.each([
     }
   })
 
+  test("status dots are visible on their pills (WCAG 1.4.11, 3:1)", () => {
+    for (const k of ["up", "down", "checking"] as const) {
+      expect(contrastRatio(s.status[k].dot, s.status[k].fill)).toBeGreaterThanOrEqual(3)
+    }
+  })
+
   test("status labels on their pills", () => {
     for (const k of ["up", "down", "checking"] as const) {
       expect(contrastRatio(s.status[k].text, s.status[k].fill)).toBeGreaterThanOrEqual(4.5)
@@ -62,12 +68,29 @@ describe("colour arithmetic", () => {
     expect(contrastRatio([0, 0, 0], [255, 255, 255])).toBeCloseTo(21)
     expect(contrastRatio([118, 118, 118], [255, 255, 255])).toBeCloseTo(4.54, 1)
   })
+  test("luminance orders colours from dark to light", () => {
+    expect(relativeLuminance([40, 40, 40])).toBeLessThan(relativeLuminance([200, 200, 200]))
+  })
+  test("contrast ratio is symmetric", () => {
+    expect(contrastRatio([0, 88, 208], [236, 240, 247])).toBeCloseTo(contrastRatio([236, 240, 247], [0, 88, 208]))
+  })
   test("composite blends by alpha", () => {
     expect(composite([255, 255, 255, 0.5], [0, 0, 0])).toEqual([127.5, 127.5, 127.5])
   })
-  test("formatters", () => {
+  test("an opaque top colour covers the bottom one", () => {
+    expect(composite([10, 20, 30, 1], [200, 200, 200])).toEqual([10, 20, 30])
+  })
+  test("a transparent top colour leaves the bottom one", () => {
+    expect(composite([10, 20, 30, 0], [200, 201, 202])).toEqual([200, 201, 202])
+  })
+  test("rgb and rgba format channel tuples as CSS colour strings", () => {
     expect(rgb([1, 2, 3])).toBe("rgb(1, 2, 3)")
     expect(rgba([1, 2, 3, 0.5])).toBe("rgba(1, 2, 3, 0.5)")
+  })
+  test("hex formats a colour as #rrggbb, rounding channels", () => {
+    expect(hex([236, 240, 247])).toBe("#ecf0f7")
+    expect(hex([11, 13, 20])).toBe("#0b0d14")
+    expect(hex([0.4, 254.6, 15])).toBe("#00ff0f")
   })
 })
 
@@ -89,6 +112,14 @@ describe("M3 Expressive springs", () => {
       const t = settleTime(spring)
       expect(t).toBeLessThan(1)
       expect(springPosition(spring, t + 0.05)).toBeCloseTo(1, 2)
+    }
+  })
+
+  test("every spring is drawn in 150-300 ms (UX-9)", () => {
+    for (const spring of Object.values(springs)) {
+      const { durationMs } = springToCss(spring)
+      expect(durationMs).toBeGreaterThanOrEqual(MIN_MOTION_MS)
+      expect(durationMs).toBeLessThanOrEqual(MAX_MOTION_MS)
     }
   })
 

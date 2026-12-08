@@ -26,6 +26,11 @@ export function rgba([r, g, b, a]: RGBA): string {
   return `rgba(${r}, ${g}, ${b}, ${a})`
 }
 
+/** #rrggbb, for places that take no CSS functions (the theme-color meta). */
+export function hex(color: RGB): string {
+  return `#${color.map(c => Math.round(c).toString(16).padStart(2, "0")).join("")}`
+}
+
 export function rgb([r, g, b]: RGB): string {
   return `rgb(${r}, ${g}, ${b})`
 }

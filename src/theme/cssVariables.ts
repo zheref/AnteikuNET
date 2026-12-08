@@ -18,6 +18,7 @@ function schemeVariables(s: Scheme): string {
     `--page-text: ${rgb(s.pageText)};`,
     `--page-text-secondary: ${rgb(s.pageTextSecondary)};`,
     `--focus: ${rgb(s.focus)};`,
+    `--shadow-color: ${s.shadow.join(" ")};`,
     ...(["up", "down", "checking"] as const).flatMap(k => [
       `--status-${k}-fill: ${rgb(s.status[k].fill)};`,
       `--status-${k}-text: ${rgb(s.status[k].text)};`,

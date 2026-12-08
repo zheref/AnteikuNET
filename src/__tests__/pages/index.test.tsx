@@ -23,4 +23,6 @@ test("sets the home page title and the token sheet", () => {
   expect(document.querySelector("title")).toHaveTextContent("AnteikuNET")
   expect(document.querySelector("style#anteikunet-tokens")?.textContent).toContain("--glass-fill:")
   expect(document.querySelector('meta[name="color-scheme"]')).toHaveAttribute("content", "light dark")
+  const themes = [...document.querySelectorAll('meta[name="theme-color"]')].map(m => m.getAttribute("content"))
+  expect(themes).toEqual(["#ecf0f7", "#0b0d14"])
 })

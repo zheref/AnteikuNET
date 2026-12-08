@@ -13,7 +13,8 @@ test("before the host is known the card shows its name without a broken link", (
   )
   expect(screen.queryByRole("link")).toBeNull()
   expect(screen.getByRole("heading", { name: "Plex" })).toBeInTheDocument()
-  expect(screen.getByText("{host}:32400")).toBeInTheDocument()
+  expect(screen.getByText("…:32400")).toBeInTheDocument()
+  expect(screen.queryByText(/\{host\}/)).toBeNull()
   expect(screen.getByText("Checking")).toBeInTheDocument()
 })
 

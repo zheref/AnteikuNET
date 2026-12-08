@@ -39,6 +39,28 @@ describe("reduced motion (AC-4)", () => {
   })
 })
 
+describe("motion limits (UX-9, WCAG 2.2.2)", () => {
+  test("no animation repeats forever", () => {
+    expect(css).not.toMatch(/\binfinite\b/)
+  })
+  test("the entrance stagger is capped so the last card starts within 300 ms", () => {
+    expect(css).toMatch(/animation-delay: calc\(min\(var\(--card-index, 0\) \* 30ms, 220ms\) \+ 80ms\);/)
+  })
+})
+
+test("shadows read the token sheet's colour, not a literal (UX-5)", () => {
+  expect(css).not.toMatch(/rgba?\(\s*\d/)
+  expect(css).toMatch(/rgb\(var\(--shadow-color\) \/ 0\.\d+\)/)
+})
+
+test("body copy is never below 1rem (UX-8)", () => {
+  for (const selector of [".summary", ".card__description", ".footnote,\n.empty"]) {
+    const start = css.indexOf(`${selector} {`)
+    expect(start).toBeGreaterThanOrEqual(0)
+    expect(css.slice(start, css.indexOf("}", start))).toMatch(/font-size: 1rem;/)
+  }
+})
+
 describe("reduced transparency and more contrast (AC-5)", () => {
   const block = mediaBlock("(prefers-reduced-transparency: reduce), (prefers-contrast: more)")
 
@@ -46,6 +68,13 @@ describe("reduced transparency and more contrast (AC-5)", () => {
     expect(block).toMatch(/background: var\(--glass-fill-opaque\);/)
     expect(block).toMatch(/backdrop-filter: none;/)
     expect(block).toMatch(/\.ambient\s*{\s*display: none;/)
+  })
+
+  test("hover and focus keep the opaque boundary instead of restoring the glass rim", () => {
+    expect(block).toMatch(/\.card,\s*\.card:hover,\s*\.card:focus-within,\s*\.notice,\s*\.summary\s*{/)
+    expect(mediaBlock("(prefers-contrast: more)")).toMatch(
+      /\.card,\s*\.card:hover,\s*\.card:focus-within,\s*\.notice,\s*\.summary\s*{\s*box-shadow: inset 0 0 0 2px var\(--text\);/,
+    )
   })
 
   test("more contrast promotes secondary text to the primary colour", () => {

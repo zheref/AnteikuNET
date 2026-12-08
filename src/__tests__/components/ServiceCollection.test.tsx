@@ -1,7 +1,7 @@
 import * as React from "react"
 import { act, render, screen, within } from "@testing-library/react"
-import ServiceCollection from "../../components/ServiceCollection"
-import { parseServices } from "../../lib/services"
+import ServiceCollection, { ServiceCollectionView } from "../../components/ServiceCollection"
+import { groupServices, parseServices } from "../../lib/services"
 
 const services = parseServices({
   services: [
@@ -59,7 +59,7 @@ test("shows up and down per card and a live summary (AC-2)", async () => {
   const summary = screen.getByText("2 of 3 services up")
   expect(summary).toHaveAttribute("aria-live", "polite")
   expect(screen.getByText(/Last checked at/)).toBeInTheDocument()
-  expect(screen.getByText(/every 30 seconds/)).toBeInTheDocument()
+  expect(screen.getByText(/every 20 seconds/)).toBeInTheDocument()
 })
 
 test("a status change shows on the next check without a reload (AC-3)", async () => {
@@ -80,6 +80,49 @@ test("a status change shows on the next check without a reload (AC-3)", async ()
   const jellyfin = screen.getByRole("link", { name: "Jellyfin" }).closest("li") as HTMLElement
   expect(within(jellyfin).getByText("Up")).toBeInTheDocument()
   jest.useRealTimers()
+})
+
+test("a given hostname resolves {host} without waiting for the page (UZF-16)", async () => {
+  render(<ServiceCollection services={services} hostname="192.168.1.20" fetchImpl={jest.fn(() => Promise.resolve())} />)
+  await flush()
+  expect(screen.getByRole("link", { name: "Plex" })).toHaveAttribute("href", "http://192.168.1.20:32400/web")
+  expect(screen.getByRole("link", { name: "Jellyfin" })).toHaveAttribute("href", "http://192.168.1.20:8096/")
+})
+
+describe("ServiceCollectionView, from plain values", () => {
+  const groups = groupServices(services)
+  const hrefs = { plex: "http://h:32400/web", router: "http://192.168.1.1/", jellyfin: null }
+
+  test("before any check every card reads Checking and the summary counts them", () => {
+    render(<ServiceCollectionView groups={groups} hrefs={hrefs} statuses={{}} lastChecked={null} intervalMs={20_000} />)
+    expect(screen.getByText("Checking 3 services")).toBeInTheDocument()
+    expect(screen.getAllByText("Checking")).toHaveLength(3)
+    expect(screen.getByText("Status is checked from this browser.")).toBeInTheDocument()
+  })
+
+  test("up, down and checking render side by side, with the up count", () => {
+    render(
+      <ServiceCollectionView
+        groups={groups}
+        hrefs={hrefs}
+        statuses={{ plex: "up", router: "down", jellyfin: "checking" }}
+        lastChecked={new Date(0)}
+        intervalMs={20_000}
+      />,
+    )
+    expect(screen.getByText("1 of 3 services up")).toBeInTheDocument()
+    const items = screen.getAllByRole("listitem")
+    expect(items.map(li => li.getAttribute("data-status"))).toEqual(["up", "checking", "down"])
+    expect(within(items[1]).queryByRole("link")).toBeNull()
+  })
+
+  test("every section is named by a real h2, the ungrouped one visually hidden (WCAG 1.3.1)", () => {
+    render(<ServiceCollectionView groups={groups} hrefs={hrefs} statuses={{}} lastChecked={null} intervalMs={20_000} />)
+    const headings = screen.getAllByRole("heading", { level: 2 })
+    expect(headings.map(h => h.textContent)).toEqual(["Media", "Services"])
+    expect(headings[1]).toHaveClass("visually-hidden")
+    expect(new Set(headings.map(h => h.id)).size).toBe(2)
+  })
 })
 
 test("an empty collection says how to add a service", () => {

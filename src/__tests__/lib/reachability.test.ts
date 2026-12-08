@@ -1,4 +1,4 @@
-import { checkReachability, CHECK_INTERVAL_MS } from "../../lib/reachability"
+import { checkReachability, CHECK_INTERVAL_MS, CHECK_TIMEOUT_MS, STATUS_BOUND_MS } from "../../lib/reachability"
 
 test("an answering service is up, through a no-cors request (AC-2)", async () => {
   const fetchImpl = jest.fn().mockResolvedValue({ type: "opaque" })
@@ -49,6 +49,32 @@ test("the default fetch is used when none is passed", async () => {
   }
 })
 
-test("the re-check interval is within SC-2's 30 seconds", () => {
-  expect(CHECK_INTERVAL_MS).toBeLessThanOrEqual(30_000)
+test("a change shows within SC-2's 30 seconds: next tick plus the longest a check can take", () => {
+  expect(STATUS_BOUND_MS).toBe(30_000)
+  expect(CHECK_INTERVAL_MS + CHECK_TIMEOUT_MS).toBeLessThanOrEqual(STATUS_BOUND_MS)
+})
+
+test("a caller's signal aborts the request in flight", async () => {
+  const caller = new AbortController()
+  let seen: AbortSignal | undefined
+  const fetchImpl = jest.fn(
+    (_url: string, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        seen = init?.signal ?? undefined
+        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")))
+      }),
+  )
+  const result = checkReachability("http://host:1/", { fetchImpl, signal: caller.signal })
+  caller.abort()
+  await expect(result).resolves.toBe("down")
+  expect(seen?.aborted).toBe(true)
+})
+
+test("an already-aborted signal aborts the request at once", async () => {
+  const caller = new AbortController()
+  caller.abort()
+  const fetchImpl = jest.fn((_url: string, init?: RequestInit) =>
+    init?.signal?.aborted ? Promise.reject(new Error("aborted")) : Promise.resolve(),
+  )
+  await expect(checkReachability("http://host/", { fetchImpl, signal: caller.signal })).resolves.toBe("down")
 })
