@@ -11,11 +11,21 @@ from the visitor's own browser, whether each one answers. Source: ANT#1
 - An address may use the `{host}` token. The browser replaces it with the host the page was
   opened on, so the list keeps working if the Mac Studio's LAN address changes. Until that
   happens (server HTML, or no JavaScript) the card shows no link and the token is never shown.
+- A service that binds only one interface uses a literal address instead of `{host}` (Explore
+  Almighty is linked at `192.168.1.81`).
+- Every card states its port in words ("Port 4777"), read from the address (80/443 when it names
+  none) or from the entry's own `port` when it has no address; an entry with neither shows
+  "No web port". A stated `port` must match the address.
+- An entry with `"active": false` is a catalog product not served on the intranet yet: it is
+  listed with a "Not served yet" pill, never linked and never status-checked, may leave out its
+  address, and is left out of the up count. The summary then reads, for example,
+  "7 of 7 services up · 1 not served yet".
 - Entries with a `group` are shown under that group's heading, in the order the file lists them.
 - Every card starts as "Checking" and becomes "Up" or "Down". The browser re-checks every
   20 seconds, and gives each request up to 8 seconds, so a change shows within 30 seconds.
   A hidden tab skips its checks and re-checks when it is shown again.
-- A malformed entry (a missing field, an address that is not a valid http(s) URL) fails the build.
+- A malformed entry (a missing field, an address that is not a valid http(s) URL, a port out of
+  range or disagreeing with its address) fails the build.
 - With reduced motion, movement becomes a short fade. With reduced transparency or more
   contrast, the glass becomes opaque and the text keeps its contrast.
 

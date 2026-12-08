@@ -12,10 +12,24 @@ export interface Service {
    * an absolute http(s) image URL, or, discouraged, an emoji or short glyph.
    */
   icon: string
-  /** Full URL including port; may contain the {host} token. */
-  address: string
+  /**
+   * Full URL including port; may contain the {host} token. Null only for an
+   * inactive entry that names no address.
+   */
+  address: string | null
   description: string
   group?: string
+  /**
+   * The TCP port the service listens on: read from the address (80/443 when
+   * it names none), or the data's own "port" for an entry with no address.
+   * Null only for an entry that has no web service at all.
+   */
+  port: number | null
+  /**
+   * False for a catalog entry that is not served on the intranet yet: it is
+   * listed, but never linked and never status-checked. Defaults to true.
+   */
+  active: boolean
 }
 
 export interface ServiceGroup {
@@ -27,7 +41,7 @@ export interface ServiceGroup {
 
 export const HOST_TOKEN = "{host}"
 
-const REQUIRED_FIELDS = ["name", "icon", "address", "description"] as const
+const REQUIRED_FIELDS = ["name", "icon", "description"] as const
 
 export function slugify(value: string): string {
   return value
@@ -71,13 +85,39 @@ export function parseServices(raw: unknown): Service[] {
     if (entry.group !== undefined && (typeof entry.group !== "string" || entry.group.trim() === "")) {
       throw new Error(`services[${index}].group must be a non-empty string when present`)
     }
-    const address = (entry.address as string).trim()
-    if (!/^https?:\/\//i.test(address)) {
-      throw new Error(`services[${index}].address must start with http:// or https://`)
+    if (entry.active !== undefined && typeof entry.active !== "boolean") {
+      throw new Error(`services[${index}].active must be true or false when present`)
     }
-    if (!isValidAddress(address)) {
-      throw new Error(`services[${index}].address is not a valid URL`)
+    const active = entry.active !== false
+    let address: string | null = null
+    if (entry.address !== undefined || active) {
+      if (typeof entry.address !== "string" || entry.address.trim() === "") {
+        throw new Error(
+          active
+            ? `services[${index}].address must be a non-empty string`
+            : `services[${index}].address must be a non-empty string when present`,
+        )
+      }
+      address = entry.address.trim()
+      if (!/^https?:\/\//i.test(address)) {
+        throw new Error(`services[${index}].address must start with http:// or https://`)
+      }
+      if (!isValidAddress(address)) {
+        throw new Error(`services[${index}].address is not a valid URL`)
+      }
     }
+    if (
+      entry.port !== undefined &&
+      (typeof entry.port !== "number" || !Number.isInteger(entry.port) || entry.port < 1 || entry.port > 65535)
+    ) {
+      throw new Error(`services[${index}].port must be an integer from 1 to 65535 when present`)
+    }
+    const declaredPort = entry.port as number | undefined
+    const addressPort = address === null ? null : portOf(address)
+    if (declaredPort !== undefined && addressPort !== null && declaredPort !== addressPort) {
+      throw new Error(`services[${index}].port ${declaredPort} disagrees with its address port ${addressPort}`)
+    }
+    const port = addressPort ?? declaredPort ?? null
     const name = (entry.name as string).trim()
     let id = slugify(name) || `service-${index + 1}`
     for (let n = 2; seen.has(id); n++) id = `${slugify(name) || "service"}-${n}`
@@ -89,8 +129,26 @@ export function parseServices(raw: unknown): Service[] {
       address,
       description: (entry.description as string).trim(),
       ...(typeof entry.group === "string" ? { group: entry.group.trim() } : {}),
+      port,
+      active,
     }
   })
+}
+
+/**
+ * The port an http(s) address points at: the explicit one, else the scheme's
+ * default (80 or 443). The host may be the {host} token or an IPv6 literal.
+ */
+export function portOf(address: string): number {
+  const match = /^(https?):\/\/(?:\[[^\]]*\]|[^/:?#]*)(?::(\d+))?/i.exec(address)
+  if (!match) throw new Error(`not an http(s) address: ${address}`)
+  if (match[2] !== undefined) return Number(match[2])
+  return match[1].toLowerCase() === "https" ? 443 : 80
+}
+
+/** The card's port label: "Port 4777", or "No web port" for an entry with none. */
+export function portLabel(service: Pick<Service, "port">): string {
+  return service.port === null ? "No web port" : `Port ${service.port}`
 }
 
 /** Replace the {host} token with the host the page was opened on. */

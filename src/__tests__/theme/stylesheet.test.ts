@@ -98,3 +98,21 @@ test("every custom property the stylesheet reads is declared by the token sheet"
   const missing = [...used].filter(name => !declared.has(name))
   expect(missing).toEqual([])
 })
+
+describe("the port label (SC-1)", () => {
+  const rule = (selector: string) => {
+    const start = css.indexOf(`${selector} {`)
+    expect(start).toBeGreaterThanOrEqual(0)
+    return css.slice(start, css.indexOf("}", start))
+  }
+
+  test("is primary card text on the card's own glass, so the card-text contrast bar governs it", () => {
+    const port = rule(".card__port")
+    expect(port).toMatch(/color: var\(--text\);/)
+    expect(port).not.toMatch(/background/)
+  })
+
+  test("stays legible in forced colours", () => {
+    expect(mediaBlock("(forced-colors: active)")).toMatch(/\.card__port\s*{[^}]*color: CanvasText;/)
+  })
+})

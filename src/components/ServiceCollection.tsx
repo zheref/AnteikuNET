@@ -44,13 +44,24 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
   if (services.length === 0) {
     return <p className="empty">No services are listed yet. Add one to src/data/services.json and rebuild.</p>
   }
-  const up = services.filter(s => statuses[s.id] === "up").length
+  // Only active entries are counted; an inactive one is listed but never checked.
+  const active = services.filter(s => s.active)
+  const up = active.filter(s => statuses[s.id] === "up").length
+  const inactive = services.length - active.length
+  const checked =
+    active.length === 0
+      ? null
+      : lastChecked
+        ? `${up} of ${active.length} services up`
+        : `Checking ${active.length} services`
+  const notServed = inactive > 0 ? `${inactive} not served yet` : null
+  const summary = [checked, notServed].filter(Boolean).join(" · ")
   let index = 0
 
   return (
     <>
       <p className="summary" aria-live="polite">
-        {lastChecked ? `${up} of ${services.length} services up` : `Checking ${services.length} services`}
+        {summary}
       </p>
       <noscript>
         <p className="footnote">Links and live status need JavaScript in this browser.</p>
@@ -66,7 +77,7 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
                 key={service.id}
                 service={service}
                 href={hrefs[service.id] ?? null}
-                status={statuses[service.id] ?? "checking"}
+                status={service.active ? (statuses[service.id] ?? "checking") : "inactive"}
                 index={index++}
               />
             ))}
@@ -91,10 +102,13 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
 const ServiceCollection: React.FC<ServiceCollectionProps> = ({ services, intervalMs, fetchImpl, hostname }) => {
   const host = usePageHostname(hostname)
   const hrefs = React.useMemo(
-    () => Object.fromEntries(services.map(s => [s.id, resolveAddress(s.address, host)])),
+    () =>
+      Object.fromEntries(services.map(s => [s.id, s.active && s.address ? resolveAddress(s.address, host) : null])),
     [services, host],
   )
-  const targets = React.useMemo(() => services.map(s => ({ id: s.id, url: hrefs[s.id] })), [services, hrefs])
+  // Only active entries are status-checked; an inactive one is never fetched.
+  const active = React.useMemo(() => services.filter(s => s.active), [services])
+  const targets = React.useMemo(() => active.map(s => ({ id: s.id, url: hrefs[s.id] })), [active, hrefs])
   const { statuses, lastChecked } = useServiceStatus(targets, { intervalMs, fetchImpl })
   const groups = React.useMemo(() => groupServices(services), [services])
 

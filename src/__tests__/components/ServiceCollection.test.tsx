@@ -26,6 +26,7 @@ test("each service is a card with name, icon, address, description and a link th
   expect(within(plex).getByRole("link", { name: "Plex" })).toHaveAttribute("href", "http://localhost:32400/web")
   expect(within(plex).getByText("localhost:32400/web")).toBeInTheDocument()
   expect(within(plex).getByText("Media server")).toBeInTheDocument()
+  expect(within(plex).getByText("Port 32400")).toBeInTheDocument()
   expect(within(plex).getByText("🎬")).toHaveAttribute("aria-hidden", "true")
 
   const router = screen.getByRole("link", { name: "Router" }).closest("li") as HTMLElement
@@ -128,4 +129,42 @@ describe("ServiceCollectionView, from plain values", () => {
 test("an empty collection says how to add a service", () => {
   render(<ServiceCollection services={[]} />)
   expect(screen.getByText(/No services are listed yet/)).toBeInTheDocument()
+})
+
+test("an inactive entry is listed but never linked and never status-checked", async () => {
+  const withInactive = parseServices({
+    services: [
+      { name: "Plex", icon: "🎬", address: "http://{host}:32400/web", description: "Media server" },
+      { name: "Kro", icon: "🌐", address: "http://{host}:3080/", description: "Not yet", active: false },
+      { name: "Ztyle", icon: "👗", description: "Not yet either", active: false },
+    ],
+  })
+  const fetchImpl = jest.fn(() => Promise.resolve())
+  render(<ServiceCollection services={withInactive} fetchImpl={fetchImpl} />)
+  expect(screen.getByText("Checking 1 services · 2 not served yet")).toBeInTheDocument()
+  await flush()
+
+  expect(fetchImpl).toHaveBeenCalledTimes(1)
+  expect(fetchImpl).toHaveBeenCalledWith("http://localhost:32400/web", expect.anything())
+  expect(screen.getAllByRole("link").map(a => a.textContent)).toEqual(["Plex"])
+  expect(screen.getAllByRole("listitem")).toHaveLength(3)
+  for (const name of ["Kro", "Ztyle"]) {
+    const card = screen.getByRole("heading", { name }).closest("li") as HTMLElement
+    expect(card).toHaveAttribute("data-status", "inactive")
+    expect(within(card).getByText("Not served yet")).toBeInTheDocument()
+  }
+  expect(screen.getByText("1 of 1 services up · 2 not served yet")).toBeInTheDocument()
+})
+
+test("a collection of inactive entries only checks nothing and says so", async () => {
+  const fetchImpl = jest.fn(() => Promise.resolve())
+  render(
+    <ServiceCollection
+      services={parseServices({ services: [{ name: "Kro", icon: "🌐", description: "Not yet", active: false }] })}
+      fetchImpl={fetchImpl}
+    />,
+  )
+  await flush()
+  expect(fetchImpl).not.toHaveBeenCalled()
+  expect(screen.getByText("1 not served yet")).toBeInTheDocument()
 })

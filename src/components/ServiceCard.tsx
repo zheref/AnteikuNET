@@ -1,27 +1,34 @@
 import * as React from "react"
-import type { Status } from "../lib/reachability"
-import { displayAddress, HOST_TOKEN, isImageIcon, Service } from "../lib/services"
-import StatusPill from "./StatusPill"
+import { displayAddress, HOST_TOKEN, isImageIcon, portLabel, Service } from "../lib/services"
+import StatusPill, { CardStatus } from "./StatusPill"
 
 export interface ServiceCardProps {
   service: Service
-  /** The address with {host} resolved, or null until the host is known. */
+  /**
+   * The address with {host} resolved, or null until the host is known. Always
+   * null for an inactive entry, which is never linked.
+   */
   href: string | null
-  status: Status
+  status: CardStatus
   index: number
 }
 
 /**
  * One service as a glass card. The name is the link; its hit area is
  * stretched over the whole card, so selecting anywhere opens the service.
+ * An inactive entry (not served yet) is listed with no link.
  */
 const ServiceCard: React.FC<ServiceCardProps> = ({ service, href, status, index }) => {
+  const address = service.active ? (href ?? service.address) : service.address
   // Before the host is known (server HTML, or no JavaScript) the raw {host} token is never shown.
-  const shown = displayAddress(href ?? service.address.split(HOST_TOKEN).join("…"))
+  // An inactive entry with no address shows its port label alone; the pill says it is not served.
+  const shown = address ? displayAddress(address.split(HOST_TOKEN).join("…")) : null
+  const link = service.active ? href : null
+  const shownStatus: CardStatus = service.active ? status : "inactive"
   return (
     <li
       className="card"
-      data-status={status}
+      data-status={shownStatus}
       style={{ "--card-index": index } as React.CSSProperties}
     >
       <div className="card__icon" aria-hidden="true">
@@ -29,19 +36,24 @@ const ServiceCard: React.FC<ServiceCardProps> = ({ service, href, status, index 
       </div>
       <div className="card__body">
         <h3 className="card__name">
-          {href ? (
-            <a className="card__link" href={href}>
+          {link ? (
+            <a className="card__link" href={link}>
               {service.name}
             </a>
-          ) : (
+          ) : service.active ? (
             <span className="card__link card__link--pending">{service.name}</span>
+          ) : (
+            <span className="card__link card__link--inactive">{service.name}</span>
           )}
         </h3>
-        <p className="card__address">{shown}</p>
+        <p className="card__address">
+          <span className="card__port">{portLabel(service)}</span>
+          {shown ? <span className="card__address-text">{shown}</span> : null}
+        </p>
         <p className="card__description">{service.description}</p>
       </div>
       <div className="card__status">
-        <StatusPill status={status} />
+        <StatusPill status={shownStatus} />
       </div>
     </li>
   )
