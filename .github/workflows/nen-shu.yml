@@ -38,23 +38,36 @@ jobs:
           persist-credentials: false
 
       # The declared toolchain (nen/contract.json project.toolchain): Node
-      # >=18 (Gatsby 5.16 caps it below 26), and pnpm at the exact version
-      # package.json `packageManager` pins. No `version:` input is given, so
-      # the action reads packageManager and the pin lives in one place.
+      # >=18, and Gatsby 5.16 caps it below 26.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           package-manager-cache: false
+      # pnpm at the exact version package.json `packageManager` pins. No
+      # `version:` input is given, so the action reads packageManager and the
+      # pin lives in one place.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      # Pinned by ref. Re-pinning this repository is this one value; the
-      # bootstrap verifies the binary it fetches against the release manifest.
+      # Pinned by ref AND by digest. The bootstrap checks the binary against
+      # its release's own SHA256SUMS, which only catches corruption: the tag,
+      # the script and the manifest are all mutable together. So the script
+      # and the linux-x64 binary are also checked here against digests this
+      # file carries -- the same v1.0.0 values Hatsu's dependency contract
+      # pins and pr-readiness.yml renders. Re-pinning moves all three values.
       - name: nen
         env:
           NEN_REF: v1.0.0
+          NEN_SCRIPT_SHA256: abf2bde0ebc207588bd078acbf861377d4755562514aec26d070aafd1267ba70
+          NEN_BINARY_SHA256: 418f19deee6ca7680da4549d0d08ddff93930b0620fe364b67c2c16ccccf1425
         run: |
-          curl -fsSL "https://raw.githubusercontent.com/zheref/nen/${NEN_REF}/bootstrap/nen.sh" -o "${RUNNER_TEMP}/nen-bootstrap.sh"
-          echo "NEN=$(bash "${RUNNER_TEMP}/nen-bootstrap.sh" --ref "${NEN_REF}")" >> "${GITHUB_ENV}"
+          set -euo pipefail
+          script="${RUNNER_TEMP}/nen-bootstrap.sh"
+          curl -fsSL "https://raw.githubusercontent.com/zheref/nen/${NEN_REF}/bootstrap/nen.sh" -o "${script}"
+          printf '%s  %s\n' "${NEN_SCRIPT_SHA256}" "${script}" | sha256sum -c -
+          bin="$(bash "${script}" --ref "${NEN_REF}")"
+          [ -x "${bin}" ] || { echo "::error::bootstrap printed '${bin}', which is not executable."; exit 1; }
+          printf '%s  %s\n' "${NEN_BINARY_SHA256}" "${bin}" | sha256sum -c -
+          echo "NEN=${bin}" >> "${GITHUB_ENV}"
 
       # Read-only: reports what this runner has against what the declaration
       # pins, and installs nothing. Exit 5 is "a pinned tool is missing" and
@@ -93,9 +106,9 @@ jobs:
               "${NEN}" shu "${verb}" --repo . ${form}
               status=$?
               [ "${status}" -eq 0 ] && continue
-              # 4 is "this lane declares no such verb" -- a fact about the
-              # repository, not a failure of the run.
-              [ "${status}" -eq 4 ] && { echo "shu ${verb}: not declared for this lane"; break; }
+              # 4 is "this lane seats the verb as unsupported" -- a fact the
+              # declaration states, not a failure of the run.
+              [ "${status}" -eq 4 ] && { echo "shu ${verb}: declared unsupported for this lane (exit 4)"; break; }
               exit "${status}"
             done
           done
