@@ -11,10 +11,10 @@
  * started on (AC-4, SC-2).
  */
 import { createReadStream } from "node:fs"
-import { realpath, stat } from "node:fs/promises"
+import { readdir, realpath, stat } from "node:fs/promises"
 import { createServer } from "node:http"
 import type { IncomingMessage, Server, ServerResponse } from "node:http"
-import { extname, resolve, sep } from "node:path"
+import { basename, dirname, extname, join, resolve, sep } from "node:path"
 
 export const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -100,6 +100,25 @@ async function isDirectoryWithin(root: string, relative: string): Promise<boolea
   }
 }
 
+async function fromOtherReleases(releaseRoot: string, pathname: string): Promise<string | null> {
+  const releasesDir = dirname(releaseRoot)
+  let siblings: string[]
+  try {
+    siblings = (await readdir(releasesDir, { withFileTypes: true }))
+      .filter((e) => e.isDirectory() && !e.name.startsWith(".") && join(releasesDir, e.name) !== releaseRoot)
+      .map((e) => e.name)
+      .sort()
+      .reverse()
+  } catch {
+    return null
+  }
+  for (const name of siblings) {
+    const found = await fileWithin(join(releasesDir, name), pathname)
+    if (found) return found
+  }
+  return null
+}
+
 /**
  * Map a decoded URL pathname onto a file of the release that `root` points at
  * right now. Never resolves outside that release, lexically or via a symlink.
@@ -128,6 +147,14 @@ export async function resolveRequest(root: string, pathname: string): Promise<Re
     }
     const html = await fileWithin(releaseRoot, pathname + ".html")
     if (html) return { kind: "file", path: html, status: 200 }
+  }
+
+  // A page loaded from the previous release may still ask for that release's hashed bundles after
+  // a deploy switched `current`. Content-hashed files never change, so serve them from any release
+  // still kept beside this one, newest first, each lookup contained in its own release.
+  if (cacheControlFor(pathname) === IMMUTABLE && basename(dirname(releaseRoot)) === "releases") {
+    const older = await fromOtherReleases(releaseRoot, pathname)
+    if (older) return { kind: "file", path: older, status: 200 }
   }
 
   const notFound = await fileWithin(releaseRoot, "/404.html")

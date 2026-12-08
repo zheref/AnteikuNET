@@ -143,6 +143,29 @@ describe("static server", () => {
     expect((await fetchRaw(server, "/")).body).toBe("<h1>two</h1>")
   })
 
+  it("serves a previous release's hashed bundle after a swap, but never its pages", async () => {
+    writeTree(join(base, "releases", "r2"), { "index.html": "<h1>two</h1>", "404.html": "gone" })
+    pointCurrentAt("r2")
+    const bundle = await fetchRaw(server, `/${HASHED}`)
+    expect(bundle.status).toBe(200)
+    expect(bundle.body).toBe("console.log(1)")
+    expect(bundle.headers["cache-control"]).toBe(IMMUTABLE)
+    expect((await fetchRaw(server, "/static/logo.svg")).status).toBe(200)
+    expect((await fetchRaw(server, "/legacy")).status).toBe(404)
+    expect((await fetchRaw(server, "/static/none.svg")).body).toBe("gone")
+  })
+
+  it("does not look beside a root that is not inside a releases directory", async () => {
+    writeTree(join(base, "plain"), { "index.html": "plain" })
+    writeTree(join(base, "other"), { [HASHED]: "x" })
+    const plain = await listen(createStaticServer({ root: join(base, "plain") }), "127.0.0.1", 0)
+    try {
+      expect((await fetchRaw(plain, `/${HASHED}`)).status).toBe(404)
+    } finally {
+      await close(plain)
+    }
+  })
+
   it("answers 503 while nothing is deployed, and a bare 404 when a release has no 404 page", async () => {
     removeDir(join(base, "current"))
     const res = await fetchRaw(server, "/")
@@ -208,6 +231,40 @@ describe("runServe", () => {
       runServe(["--root", base, "--host", "127.0.0.1", "--port", String(port)], { log: () => {} }),
     ).rejects.toThrow(/EADDRINUSE/)
   })
+})
+
+describe("anteikunet.mts under the host's Node (pnpm intranet)", () => {
+  function run(args: string[]): Promise<{ code: number | null; out: string }> {
+    const entry = resolve(__dirname, "../../../ops/intranet/anteikunet.mts")
+    return new Promise((resolveRun) => {
+      const child = spawn(process.execPath, [entry, ...args], { stdio: ["ignore", "pipe", "pipe"] })
+      let out = ""
+      child.stdout.on("data", (chunk) => (out += chunk))
+      child.stderr.on("data", (chunk) => (out += chunk))
+      child.once("exit", (code) => resolveRun({ code, out }))
+    })
+  }
+
+  it("prints usage and exits 0 for help, 2 for an unknown command", async () => {
+    const help = await run(["help"])
+    expect(help.code).toBe(0)
+    expect(help.out).toContain("usage: pnpm intranet <command>")
+    const bad = await run(["bogus"])
+    expect(bad.code).toBe(2)
+    expect(bad.out).toContain("error: unknown command 'bogus'")
+  }, 20000)
+
+  it("runs a real deploy and rollback against a scratch layout", async () => {
+    const source = join(base, "checkout")
+    writeTree(source, { "package.json": "{}", "gatsby-config.ts": "", "public/index.html": "scratch" })
+    const args = ["--base", join(base, "scratch"), "--logs", join(base, "logs")]
+    const deployed = await run(["deploy", source, "--no-build", ...args])
+    expect(deployed.code).toBe(0)
+    expect(deployed.out).toMatch(/deployed \d{8}T\d{9}Z/)
+    const back = await run(["rollback", ...args])
+    expect(back.code).toBe(1)
+    expect(back.out).toContain("error: no earlier release to roll back to")
+  }, 20000)
 })
 
 describe("serve.mts under the host's Node (the launchd entry)", () => {

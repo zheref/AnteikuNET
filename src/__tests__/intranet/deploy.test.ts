@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { existsSync, mkdirSync, readFileSync, readlinkSync, readdirSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, readlinkSync, readdirSync, utimesSync } from "node:fs"
 import { join } from "node:path"
 import {
   DeployError,
@@ -11,6 +11,7 @@ import {
   listReleases,
   prune,
   releaseId,
+  rollback,
   spawnRunner,
 } from "../../../ops/intranet/deploy.mts"
 import type { Runner } from "../../../ops/intranet/deploy.mts"
@@ -66,18 +67,37 @@ describe("deploy", () => {
     expect(await currentRelease(layout)).toBe(first.release)
   })
 
-  it("prunes beyond --keep, never the live release, and clears abandoned incoming copies", async () => {
+  it("prunes beyond --keep, never the live release, and clears only abandoned incoming copies", async () => {
     mkdirSync(join(layout.releases, ".incoming-stale"), { recursive: true })
+    mkdirSync(join(layout.releases, ".incoming-concurrent"), { recursive: true })
+    const old = new Date(Date.now() - 2 * 60 * 60 * 1000)
+    utimesSync(join(layout.releases, ".incoming-stale"), old, old)
     const ids: string[] = []
     for (let i = 0; i < 4; i++) ids.push((await deploy({ source, layout, build: false, keep: 2, describe: describe0, now })).release)
     expect(await listReleases(layout)).toEqual(ids.slice(2))
-    expect(readdirSync(layout.releases).filter((n) => n.startsWith("."))).toEqual([])
+    // A younger copy may be another deploy still copying: left alone.
+    expect(readdirSync(layout.releases).filter((n) => n.startsWith("."))).toEqual([".incoming-concurrent"])
     expect(existsSync(join(layout.releases, `${ids[0]}.json`))).toBe(false)
     // Rolled back to the oldest kept release: prune keeps it and removes the newer one.
     await activate(layout, ids[2])
     writeTree(join(layout.releases, "29990101T000000000Z"), { "index.html": "x" })
     expect(await prune(layout, 2, ids[2])).toEqual([ids[3]])
-    expect(await prune(layout, 0, ids[2])).toEqual(["29990101T000000000Z"])
+    // Never fewer than two: the release just replaced stays on disk through the switch.
+    expect(await prune(layout, 1, ids[2])).toEqual([])
+    expect(await listReleases(layout)).toEqual([ids[2], "29990101T000000000Z"])
+  })
+
+  it("rolls back to the release before the live one, or to a named one (AC-4)", async () => {
+    await expect(rollback(layout)).rejects.toThrow("no earlier release")
+    const first = await deploy({ source, layout, build: false, describe: describe0, now })
+    await expect(rollback(layout)).rejects.toThrow("no earlier release")
+    writeTree(source, { "public/index.html": "<h1>v2</h1>" })
+    const second = await deploy({ source, layout, build: false, describe: describe0, now })
+    expect(await rollback(layout)).toEqual({ from: second.release, to: first.release })
+    expect(readFileSync(join(layout.current, "index.html"), "utf8")).toBe("<h1>v1</h1>")
+    expect(await rollback(layout, second.release)).toEqual({ from: first.release, to: second.release })
+    await expect(rollback(layout, "../../etc")).rejects.toThrow("invalid release id")
+    await expect(rollback(layout, "missing")).rejects.toThrow("has no index.html")
   })
 
   it("installs dependencies when missing, then builds, through the runner", async () => {

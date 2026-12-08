@@ -5,7 +5,7 @@
 import { homedir, userInfo } from "node:os"
 import { resolve } from "node:path"
 import { DEFAULT_HOST, DEFAULT_KEEP, DEFAULT_LABEL, DEFAULT_PORT, defaultBase, defaultLogs, layoutFor } from "./layout.mts"
-import { deploy as runDeploy } from "./deploy.mts"
+import { deploy as runDeploy, rollback as runRollback } from "./deploy.mts"
 import type { DeployOptions, DeployResult } from "./deploy.mts"
 import { install as runInstall, status as runStatus, uninstall as runUninstall } from "./service.mts"
 import type { InstallResult, ServiceContext, Status, UninstallResult } from "./service.mts"
@@ -17,6 +17,9 @@ export const USAGE = `usage: pnpm intranet <command> [options]
       Build <checkout> (pnpm install first when it has no node_modules), copy its
       public/ into a new release and switch the live site to it atomically.
       The running service picks it up on the next request; nothing restarts.
+  rollback [<release-id>]
+      Switch the live site back to <release-id>, or to the release deployed before
+      the live one. Atomic, like deploy; nothing is rebuilt or restarted.
   install [--source <checkout>] [--scope agent|daemon] [--port <n>] [--host <addr>]
       Deploy --source when given, copy the server into the deploy directory and
       load the launchd job. Safe to run again: it replaces the job, never adds one.
@@ -35,8 +38,9 @@ export const USAGE = `usage: pnpm intranet <command> [options]
 export class UsageError extends Error {}
 
 export interface Parsed {
-  command: "deploy" | "install" | "uninstall" | "status" | "help"
+  command: "deploy" | "rollback" | "install" | "uninstall" | "status" | "help"
   source: string | null
+  release: string | null
   build: boolean
   keep: number
   scope: Scope
@@ -51,6 +55,7 @@ export interface Parsed {
 const VALUE_FLAGS = new Set(["--keep", "--scope", "--port", "--host", "--base", "--logs", "--label", "--source"])
 const ALLOWED: Record<Parsed["command"], readonly string[]> = {
   deploy: ["--no-build", "--keep", "--base", "--logs", "--label"],
+  rollback: ["--base", "--logs"],
   install: ["--source", "--scope", "--port", "--host", "--keep", "--base", "--logs", "--label"],
   uninstall: ["--scope", "--purge", "--port", "--base", "--logs", "--label"],
   status: ["--port", "--base", "--logs", "--label"],
@@ -68,6 +73,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
   const parsed: Parsed = {
     command: "help",
     source: null,
+    release: null,
     build: true,
     keep: DEFAULT_KEEP,
     scope: "agent",
@@ -110,6 +116,9 @@ export function parseArgs(argv: readonly string[]): Parsed {
   if (parsed.command === "deploy") {
     if (positional.length !== 1) throw new UsageError("deploy: expected exactly one <checkout> path")
     parsed.source = positional[0]
+  } else if (parsed.command === "rollback") {
+    if (positional.length > 1) throw new UsageError("rollback: expected at most one <release-id>")
+    parsed.release = positional[0] ?? null
   } else if (positional.length > 0) {
     throw new UsageError(`${command}: unexpected argument '${positional[0]}'`)
   }
@@ -128,6 +137,7 @@ export interface Deps {
   install?: (ctx: ServiceContext) => Promise<InstallResult>
   uninstall?: (ctx: ServiceContext, options: { purge?: boolean }) => Promise<UninstallResult>
   status?: (ctx: ServiceContext) => Promise<Status>
+  rollback?: typeof runRollback
 }
 
 function printOwnerCommands(out: (line: string) => void, commands: string[] | null): void {
@@ -186,7 +196,10 @@ export async function main(argv: readonly string[], deps: Deps): Promise<number>
       out(`deployed ${result.release} -> ${layout.current}`)
       if (result.pruned.length) out(`pruned ${result.pruned.join(", ")}`)
     }
-    if (parsed.command === "install") {
+    if (parsed.command === "rollback") {
+      const result = await (deps.rollback ?? runRollback)(layout, parsed.release ?? undefined)
+      out(`live: ${result.to} (was ${result.from ?? "none"})`)
+    } else if (parsed.command === "install") {
       const result = await (deps.install ?? runInstall)(ctx)
       out(`installed ${parsed.scope} ${ctx.label} (${result.plist})`)
       printOwnerCommands(out, result.ownerCommands)

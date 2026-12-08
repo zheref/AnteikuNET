@@ -5,13 +5,16 @@ small Node static server (`server.mts`, Node built-ins only) kept alive by launc
 
 ## Commands
 
-Run from any checkout of this repository that carries `ops/intranet/`:
+Run from any checkout of this repository that carries `ops/intranet/`, with Node 22.18 or later
+(the commands are TypeScript run by Node's own type stripping; the Mac Studio has Node 24):
 
 | Step | Command |
 |---|---|
-| First install (AC-1) | `pnpm intranet install --source .` |
+| First install (AC-1) | `pnpm intranet install --source .` (agent scope: serves while the owner is logged in) |
+| Serve from boot with nobody logged in (AC-2) | `pnpm intranet install --scope daemon`, then run the lines it prints once (they need `sudo`) |
 | Update to a newer build (AC-4) | `pnpm intranet deploy <checkout>` (any branch or worktree; `.` for this one) |
 | Deploy an already-built `public/` | `pnpm intranet deploy <checkout> --no-build` |
+| Roll back | `pnpm intranet rollback` (the release before the live one) or `pnpm intranet rollback <release-id>` |
 | Inspect | `pnpm intranet status` |
 | Remove (AC-6) | `pnpm intranet uninstall` (add `--purge` to delete the deploy directory and logs) |
 | Through nen | `nen shu deploy --repo <checkout> --target mac-studio-lan --run` |
@@ -43,9 +46,13 @@ renames a fresh symlink over `current`; `rename(2)` replaces it in one step. The
 `current` once per request, so each request reads either the old release or the new one, and the
 switch needs no restart, so the site is never down during an update.
 
-To roll back, point `current` at an earlier release:
-`ln -sfn releases/<id> ~/Library/Application\ Support/AnteikuNET/current.tmp && mv -f ~/Library/Application\ Support/AnteikuNET/current.tmp ~/Library/Application\ Support/AnteikuNET/current`
-(`mv` uses `rename(2)` for the same atomic swap). Or redeploy the older checkout.
+`pnpm intranet rollback [<release-id>]` makes the same switch back to an earlier release. Use it
+rather than a hand-typed `ln`/`mv`: macOS's `mv` follows a target symlink to a directory, so
+`mv -f current.tmp current` would move the new link into the live release instead of replacing it.
+
+Content-hashed bundles and `/static/` files that miss in the live release are served from the
+other kept releases, newest first, so a page loaded just before a deploy can still load its
+bundles. Each deploy keeps at least the previous release on disk (`--keep`, minimum 2).
 
 ## Port 80 without root (AS-2, confirmed)
 
@@ -75,3 +82,11 @@ unattended macOS update unlocks the disk without a login, and then only the daem
 The macOS application firewall was off when this was installed, so nothing blocks port 80. If
 it is turned on, allow incoming connections for the Node binary named first in the plist's `ProgramArguments`
 (System Settings > Network > Firewall > Options).
+
+## Tests
+
+The tests live in `src/__tests__/intranet/`, inside the tree `tsconfig.json`'s `include` and Jest
+already cover, so this change edits only the top of `tsconfig.json` (`files` and
+`allowImportingTsExtensions`) and stays clear of the lines ANT#1 changes. `.mts` files use
+`jest-preprocess-mts.cjs`, which leaves coverage instrumentation to Jest because babel-jest skips
+that extension.

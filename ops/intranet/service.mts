@@ -162,7 +162,11 @@ export async function install(ctx: ServiceContext): Promise<InstallResult> {
     if (boot.code !== 0) {
       throw new ServiceError(`launchctl bootstrap failed (${boot.code}): ${boot.stderr.trim() || boot.stdout.trim()}`)
     }
-    await launchctl(ctx, ["enable", target])
+    // Without this the job runs now but stays disabled at the next login if it was ever disabled.
+    const enable = await launchctl(ctx, ["enable", target])
+    if (enable.code !== 0) {
+      throw new ServiceError(`launchctl enable ${target} failed (${enable.code}): ${enable.stderr.trim()}`)
+    }
     log(`loaded ${target} from ${path}`)
     return { scope: "agent", plist: path, changed: plistChanged || runtimeChanged, ownerCommands: null }
   }

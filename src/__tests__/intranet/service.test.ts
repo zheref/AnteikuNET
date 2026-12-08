@@ -24,7 +24,7 @@ const LABEL = "test.anteikunet.intranet"
 const RUNTIME_SOURCE = resolve(__dirname, "../../../ops/intranet")
 
 /** A fake launchctl that tracks which targets are loaded. */
-function fakeLaunchctl(options: { failBootstrap?: number; stickyBootout?: boolean } = {}) {
+function fakeLaunchctl(options: { failBootstrap?: number; stickyBootout?: boolean; failEnable?: boolean } = {}) {
   const loaded = new Set<string>()
   const calls: string[] = []
   let bootstrapFailures = options.failBootstrap ?? 0
@@ -49,6 +49,7 @@ function fakeLaunchctl(options: { failBootstrap?: number; stickyBootout?: boolea
       loaded.add(`${target}/${label}`)
       return { code: 0, stdout: "", stderr: "" }
     }
+    if (verb === "enable" && options.failEnable) return { code: 1, stdout: "", stderr: "Could not enable service" }
     return { code: 0, stdout: "", stderr: "" }
   }
   return { exec, loaded, calls }
@@ -132,6 +133,13 @@ describe("install --scope agent", () => {
     expect(flaky.calls.filter((c) => c.includes("bootstrap"))).toHaveLength(3)
     const broken = fakeLaunchctl({ failBootstrap: 99 })
     await expect(install({ ...ctx, exec: broken.exec })).rejects.toThrow("launchctl bootstrap failed (5)")
+  })
+
+  it("fails loudly when launchd will not enable the job for later logins", async () => {
+    await deployed()
+    await expect(install({ ...ctx, exec: fakeLaunchctl({ failEnable: true }).exec })).rejects.toThrow(
+      `launchctl enable gui/501/${LABEL} failed (1): Could not enable service`,
+    )
   })
 
   it("refuses while the system daemon owns the label", async () => {

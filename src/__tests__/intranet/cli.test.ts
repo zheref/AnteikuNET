@@ -33,6 +33,13 @@ describe("parseArgs", () => {
     })
   })
 
+  it("parses rollback with an optional release id", () => {
+    expect(parseArgs(["rollback"])).toMatchObject({ command: "rollback", release: null })
+    expect(parseArgs(["rollback", "r1", "--base", "/b"])).toMatchObject({ command: "rollback", release: "r1", base: "/b" })
+    expect(() => parseArgs(["rollback", "a", "b"])).toThrow("at most one <release-id>")
+    expect(() => parseArgs(["rollback", "--purge"])).toThrow("unknown option '--purge'")
+  })
+
   it("refuses what it does not understand", () => {
     expect(() => parseArgs(["launch"])).toThrow("unknown command 'launch'")
     expect(() => parseArgs(["deploy"])).toThrow("exactly one <checkout>")
@@ -148,6 +155,23 @@ describe("main", () => {
       "release none",
       "http    http://127.0.0.1:80/ -> no answer",
     ])
+  })
+
+  it("rolls back through the deploy module", async () => {
+    const calls: (string | undefined)[] = []
+    const h = harness({
+      rollback: async (_layout, id) => {
+        calls.push(id)
+        return { from: "r2", to: id ?? "r1" }
+      },
+    })
+    expect(await main(["rollback"], h.deps)).toBe(0)
+    expect(await main(["rollback", "r0"], h.deps)).toBe(0)
+    expect(calls).toEqual([undefined, "r0"])
+    expect(h.lines).toEqual(["live: r1 (was r2)", "live: r0 (was r2)"])
+    const none = harness({ rollback: async () => ({ from: null, to: "r1" }) })
+    await main(["rollback", "r1"], none.deps)
+    expect(none.lines).toEqual(["live: r1 (was none)"])
   })
 
   it("turns a failure into exit 1 with the reason", async () => {

@@ -9,7 +9,7 @@
  */
 import { spawn, execFile } from "node:child_process"
 import { existsSync } from "node:fs"
-import { cp, lstat, mkdir, readdir, readlink, rename, rm, symlink, writeFile } from "node:fs/promises"
+import { cp, lstat, mkdir, readdir, readlink, rename, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { basename, join, resolve } from "node:path"
 import type { Layout } from "./layout.mts"
 
@@ -101,6 +101,24 @@ export async function activate(layout: Layout, id: string): Promise<void> {
   }
 }
 
+/**
+ * Point the site back at an earlier release: `id`, or the one deployed just before the live one.
+ * The same atomic switch a deploy uses; nothing is rebuilt and nothing restarts.
+ */
+export async function rollback(layout: Layout, id?: string): Promise<{ from: string | null; to: string }> {
+  const live = await currentRelease(layout)
+  let target = id
+  if (!target) {
+    const releases = await listReleases(layout)
+    const index = live ? releases.indexOf(live) : releases.length
+    if (index <= 0) throw new DeployError("no earlier release to roll back to")
+    target = releases[index - 1]
+  }
+  if (target.includes("/") || target.startsWith(".")) throw new DeployError(`invalid release id '${target}'`)
+  await activate(layout, target)
+  return { from: live, to: target }
+}
+
 export async function listReleases(layout: Layout): Promise<string[]> {
   if (!existsSync(layout.releases)) return []
   const entries = await readdir(layout.releases, { withFileTypes: true })
@@ -110,17 +128,25 @@ export async function listReleases(layout: Layout): Promise<string[]> {
     .sort()
 }
 
-export async function prune(layout: Layout, keep: number, live: string): Promise<string[]> {
+/** An abandoned copy is one no deploy has touched for this long; a younger one may be a concurrent deploy's. */
+export const INCOMING_STALE_MS = 60 * 60 * 1000
+
+/**
+ * Keep the newest `keep` releases (never fewer than 2) plus the live one. The floor of 2 keeps the
+ * release a request may still be reading from (or a client still loading bundles from) on disk
+ * through the switch that just replaced it.
+ */
+export async function prune(layout: Layout, keep: number, live: string, now: number = Date.now()): Promise<string[]> {
   const removed: string[] = []
   if (existsSync(layout.releases)) {
     for (const entry of await readdir(layout.releases)) {
-      if (entry.startsWith(".incoming-")) {
-        await rm(join(layout.releases, entry), { recursive: true, force: true })
-      }
+      if (!entry.startsWith(".incoming-")) continue
+      const path = join(layout.releases, entry)
+      if (now - (await stat(path)).mtimeMs > INCOMING_STALE_MS) await rm(path, { recursive: true, force: true })
     }
   }
   const releases = await listReleases(layout)
-  const excess = releases.filter((r) => r !== live).slice(0, Math.max(0, releases.length - Math.max(1, keep)))
+  const excess = releases.filter((r) => r !== live).slice(0, Math.max(0, releases.length - Math.max(2, keep)))
   for (const id of excess) {
     await rm(join(layout.releases, id), { recursive: true, force: true })
     await rm(join(layout.releases, `${id}.json`), { force: true })

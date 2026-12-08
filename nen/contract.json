@@ -76,7 +76,7 @@
             "ops/intranet/anteikunet.mts",
             "deploy"
           ],
-          "why": "ANT#2: build this checkout and land its public/ in the always-on intranet service's deploy directory (~/Library/Application Support/AnteikuNET), switching the live release atomically with no restart. The target supplies the checkout path. Installing or removing the launchd job is a separate, owner-run step (pnpm intranet install|uninstall), never a deploy."
+          "why": "ANT#2: build this checkout and land its public/ in the always-on intranet service's deploy directory (~/Library/Application Support/AnteikuNET), switching the live release atomically with no restart. The target supplies the checkout path. Installing or removing the launchd job is a separate, owner-run step (pnpm intranet install|uninstall), never a deploy. Needs Node >=22.18.0 (unflagged type stripping for .mts and import.meta.dirname), above toolchain.node's >=18.0.0 floor, which stays the site build's; the Mac Studio runs Node 24 (ANT#2 Platforms)."
         },
         "coverage": {
           "exe": "node",
