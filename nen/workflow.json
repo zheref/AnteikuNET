@@ -1,0 +1,364 @@
+{
+  "$schema": "nen.workflow/v1",
+  "$comment": "Written by `nen scaffold init`. This file is POLICY -- what the delivery loop's parameters are. What nen EXECUTES lives in nen/contract.json. Every key here is optional and carries the default nen applies when it is absent; delete anything you do not want to state. `nen schema check` validates it.",
+  "branch": {
+    "$comment": "A pull request is a delivery PR only when its head ref starts with an entry of nen/gates.json delivery.head_ref_prefixes (case-sensitive), its author matches delivery.author_pattern and its base is the default branch; see docs/USAGE.md#delivery-pr-identity. nen never infers that list from {model}; 'nen schema check' warns about a branch head it does not cover (zheref/nen#657).",
+    "template": "{model}/{persona}/{descriptor}",
+    "base": "main"
+  },
+  "iteration": {
+    "checks": [
+      "build"
+    ],
+    "lane": "gatsby"
+  },
+  "tests": {
+    "required": [
+      "test"
+    ],
+    "extra": []
+  },
+  "coverage": {
+    "minimum": 80,
+    "recommended": 85,
+    "ideal": 90,
+    "scope": "touched"
+  },
+  "launch": {
+    "default": null,
+    "fallback": null
+  },
+  "deploy": {
+    "$comment": "defaultTarget names the project.targets key a caller's own tooling sends to when told no target; it must be declared \"nonProduction\": true. null means ask. nen shu deploy never reads it and still requires --target.",
+    "defaultTarget": null
+  },
+  "reports": {
+    "dir": "Reports",
+    "retain": "final-only",
+    "template": "rikugan",
+    "$template": "one of: spiritual-message | rikugan",
+    "captures": "Reports/captures"
+  },
+  "notifications": {
+    "$comment": "turn decides how loud an ORDINARY (no-gate) turn is: 'rung1' rings only the first rung 'rungs' lists, 'all' rings every rung 'rungs' lists on every turn -- a gate always rings everything 'rungs' lists regardless.",
+    "rungs": [
+      "push",
+      "os",
+      "sound"
+    ],
+    "$rungs": "any of: push | os | sound",
+    "sound": "Glass",
+    "turn": "rung1",
+    "$turn": "one of: rung1 | all"
+  },
+  "commits": {
+    "$comment": "Hatsu-Agent (a local-plane agent, working on a human's own credentials) and Akatsuki-Agent (an autonomous CI-plane agent) are the two conventional provenance-trailer keys this project's family uses -- never an AI-authorship claim. nen ships neither as a default: this list stays empty until a repository states which of the two (or both) it admits, e.g. [\"Hatsu-Agent\", \"Akatsuki-Agent\"]. `nen scaffold init`'s own --agent-trailer defaults to Akatsuki-Agent and writes its resolved key here for you. runTrailer is a SEPARATE, OPTIONAL key, e.g. \"Akatsuki-Run\" -- absent (null) by default, and never itself an attribution trailer: it names which RUN produced a commit, not who or what did, so it never belongs in the list above. Set it (--run-trailer, then re-run 'nen scaffold init' to regenerate the hook) only if this repository also wants a run identifier required on every automated commit. stripInjected (empty, so OFF) lists refused keys a harness's own hook adds inside a nen-started commit -- e.g. [\"Co-authored-by\"] for Cursor's cloud agents -- which the generated commit-msg hook then removes from the trailer block, reports, and turns into exit 4 on 'nen commit write' / 'nen wc squash'. Every entry must be a key this policy REFUSES (an attribution trailer not admitted above, a forbiddenTrailers key, or a -by/-with key not admitted): a key nothing refuses, or one admitted above, is refused at load. It never admits a key, never touches one the composed message carried, and takes effect only after 'nen scaffold init ... --force' regenerates the hook.",
+    "allowedAttributionTrailers": [
+      "Hatsu-Agent"
+    ],
+    "forbiddenTrailers": [
+      "Co-Authored-By",
+      "Claude-Session",
+      "Signed-off-by",
+      "Generated-by",
+      "Generated-with",
+      "Reviewed-by"
+    ],
+    "runTrailer": null,
+    "stripInjected": []
+  },
+  "monitor": {
+    "maxCycles": 20,
+    "pollSeconds": 300,
+    "localSlotFrees": "ready+prompted"
+  },
+  "models": {
+    "$comment": "An open map at both levels: a surface is whatever you call it, a tier likewise. nen validates that every leaf is a string and reads nothing else -- these aliases are for whoever asks the question, not for nen.",
+    "rule": "latest alias only, never a version; subagents never on the frontier tier",
+    "claude": {
+      "frontier": "fable",
+      "deep": "opus",
+      "fast": "sonnet",
+      "economy": "haiku"
+    },
+    "codex": {
+      "frontier": "astra",
+      "deep": "sol",
+      "fast": "terra",
+      "economy": "luna"
+    },
+    "cursor": {
+      "frontier": "grok",
+      "deep": "grok",
+      "fast": "composer",
+      "economy": "composer",
+      "note": "surface-native aliases only; provider models on this surface are reserved for its own review bot"
+    },
+    "roles": {
+      "reviewer": "deep",
+      "worker": "fast",
+      "measurer": "fast",
+      "orchestrator": "frontier"
+    }
+  },
+  "mukai": {
+    "autoEn": false,
+    "$autoEn": "one of: true | false"
+  },
+  "classify": {
+    "publish": "label",
+    "$publish": "one of: label | label+comment"
+  },
+  "direct": {
+    "publish": "none",
+    "$publish": "one of: none | label | label+comment"
+  },
+  "port": {
+    "handbooksRepo": "zheref/bankai-handbooks",
+    "rulingsDir": "handbooks/ports",
+    "specKit": {
+      "pin": "v1.2.2",
+      "layout": "specs/{nnn}-{slug}"
+    }
+  },
+  "aiReviewers": "required",
+  "$aiReviewers": "one of: required | optional | off",
+  "profile": {
+    "allowed": [
+      "fast",
+      "standard",
+      "thorough"
+    ],
+    "$allowed": "any of: fast | standard | thorough"
+  },
+  "release": {
+    "proposalMerge": "self",
+    "$proposalMerge": "one of: self | human"
+  },
+  "pr": {
+    "sections": {
+      "max": 7,
+      "variants": {
+        "product.build": [
+          "changes",
+          "why",
+          "how",
+          "improves",
+          "verify",
+          "evidence"
+        ],
+        "product.fix": [
+          "changes",
+          "why",
+          "how",
+          "improves",
+          "verify",
+          "evidence"
+        ],
+        "product.maintain": [
+          "changes",
+          "why",
+          "how",
+          "improves",
+          "verify",
+          "rollout"
+        ],
+        "product.verify": [
+          "changes",
+          "why",
+          "how",
+          "improves",
+          "verify",
+          "evidence"
+        ],
+        "product.canon": [
+          "changes",
+          "why",
+          "how",
+          "improves",
+          "verify"
+        ],
+        "product.release": [
+          "changes",
+          "why",
+          "release-unit",
+          "rollout",
+          "verify",
+          "evidence"
+        ],
+        "library.build": [
+          "changes",
+          "why",
+          "how",
+          "compat",
+          "improves",
+          "verify"
+        ],
+        "library.fix": [
+          "changes",
+          "why",
+          "how",
+          "compat",
+          "improves",
+          "verify"
+        ],
+        "library.maintain": [
+          "changes",
+          "why",
+          "how",
+          "compat",
+          "improves",
+          "verify"
+        ],
+        "library.verify": [
+          "changes",
+          "why",
+          "how",
+          "improves",
+          "verify"
+        ],
+        "library.canon": [
+          "changes",
+          "why",
+          "how",
+          "improves",
+          "verify"
+        ],
+        "library.release": [
+          "changes",
+          "why",
+          "release-unit",
+          "compat",
+          "verify"
+        ],
+        "process.build": [
+          "changes",
+          "why",
+          "how",
+          "improves",
+          "across",
+          "verify"
+        ],
+        "process.fix": [
+          "changes",
+          "why",
+          "how",
+          "improves",
+          "across",
+          "verify"
+        ],
+        "process.maintain": [
+          "changes",
+          "why",
+          "how",
+          "improves",
+          "across",
+          "verify"
+        ],
+        "process.verify": [
+          "changes",
+          "why",
+          "how",
+          "improves",
+          "verify"
+        ],
+        "process.canon": [
+          "changes",
+          "why",
+          "how",
+          "improves",
+          "across",
+          "verify"
+        ],
+        "process.release": [
+          "changes",
+          "why",
+          "release-unit",
+          "across",
+          "verify"
+        ],
+        "unknown.build": [
+          "changes",
+          "why",
+          "how",
+          "improves",
+          "verify"
+        ],
+        "unknown.fix": [
+          "changes",
+          "why",
+          "how",
+          "improves",
+          "verify"
+        ],
+        "unknown.maintain": [
+          "changes",
+          "why",
+          "how",
+          "improves",
+          "verify"
+        ],
+        "unknown.verify": [
+          "changes",
+          "why",
+          "how",
+          "improves",
+          "verify"
+        ],
+        "unknown.canon": [
+          "changes",
+          "why",
+          "how",
+          "improves",
+          "verify"
+        ],
+        "unknown.release": [
+          "changes",
+          "why",
+          "release-unit",
+          "verify"
+        ]
+      },
+      "$canon": {
+        "contract": "hatsu.pr-sections/v1",
+        "sha256": "7d90997f59c780fc3058c9da6d501964f045eab5dedb3c5963a695c04cb8c340"
+      }
+    },
+    "$sections": "available sections: delivery — Always-first ledger-rendered delivery metadata; outside the seven-reader cap. | changes — Before/After for a named consumer; Case for/Case against; what would flip the decision. | why — Source/What it showed/Why it matters now, followed by the authoring nature. | how — Mermaid structure diagram and Item/Kind/Change legend; flow diagram only when behavior flow changed; one rejected alternative. | improves — All thirteen aspects, marked ⬆ improves / ➖ unchanged / ⬇ regresses; justify only movement, citing evidence where the repository and scope allow. | verify — Product: numbered steps. Library: Consumer scenario/Call or import/Expected, plus published artifact command. Process: Behavior changed/Lane or verb run/Refuses on/Passes on. Every kind adds one Criterion/Coverage/Evidence row per AC id of each closing issue (HR-11; judged by nen pr converge). content: an empty heading fails body-check through the derived verify-content requirement. | evidence — UZF-26 state/variant evidence table; only where project.evidence.globs is declared. | compat — Symbol/Before/After/Consumer action; semver verdict. | across — What another repository does differently after this merge; recorded rulings. | release-unit — Artifact/Size/Provenance; CON-22 fan-out. | rollout — Target/Flag/Rollback step. | economics — Leorio summary, then the full report in details; no new level-2 headings inside it. | spec — One row per F<nnn>-SC-### the closing spec-derived issue carries, satisfied with a test id or deferred with a reason and a follow-up (docs/config/spec-repo.md, The PR Spec section). Admitted by the run fact spec; rows is nen's spec-rows requirement quoted whole (zheref/nen#493, src/spec/coverage.ts), and nen spec coverage's delivery form proves every criterion is accounted for. | decisions — Every pre-answered row and every default the run took for the maintainer; mandatory on every PR whose run took one, idle (HR-334) or attended (HA#474 AC-1), whatever the kind or family. Any positive source includes it: --decisions, --idle, or --decisions-from a nen.run manifest with a non-empty idleAnswers. A manifest proves only launch pre-answers: a null or empty idleAnswers adds nothing beside --decisions or --idle (the flag wins) and refuses alone; a malformed manifest refuses whatever else is passed. A default taken mid-run or attended is --decisions. | hanten — Exact adopted-gate heading and settled Hanten findings. Each deferred row cites a tracked issue. | prose — HA#503, HR-369: the four PRS rows (criteria, measurable, scope, markers) Chrollo answers on a canon-prose PR, each with a yes or no verdict and the line he read (line N or path:N), never the author. Admitted by the run fact canon-prose (--canon-prose, or --scopes-from a nen review scopes document in which Chrollo's scope claims a changed .md; the architecture globs in nen/workflow.json are canon prose's one definition); rows requires exactly one answered row per letter under the heading. A no is also a Hanten finding with rule PRS-<letter>, medium and pushable. docs/PR-SECTIONS.md section The prose checklist. | checklist — Compact evidence-backed completion conditions, including the checked Hanten-settled evidence line. | issues — Canonical issue URL/scope/merging verdict table and closing lines; Development guard applies. | attribution — Final heading; exact participant ledger from docs/AGENT-ATTRIBUTION.md."
+  },
+  "review": {
+    "scopes": {
+      "code": {
+        "persona": "nobunaga",
+        "tier": "deep",
+        "budget": 2,
+        "paths": [
+          "**"
+        ]
+      },
+      "ui": {
+        "persona": "hisoka",
+        "tier": "fast",
+        "budget": 2,
+        "paths": [
+          "src/**/*.tsx",
+          "src/**/*.css",
+          "static/**"
+        ]
+      },
+      "architecture": {
+        "persona": "chrollo",
+        "tier": "deep",
+        "budget": 1,
+        "paths": [
+          "gatsby-*.ts",
+          "tsconfig.json",
+          "package.json",
+          "pnpm-workspace.yaml",
+          "jest.config.cjs",
+          "nen/*.json"
+        ]
+      }
+    }
+  }
+}

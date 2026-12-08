@@ -1,0 +1,295 @@
+{
+  "$comment": "AnteikuNET's own label set, seeded by hatsu:okiro on 2026-12-07 from GitHub's nine default labels (no remote exists yet). The lang/ and job/ families are added by `nen classify install --write`; labels reach GitHub only through `nen labels sync` once the repository exists.",
+  "labels": [
+    {
+      "name": "bug",
+      "description": "Something isn't working",
+      "color": "d73a4a"
+    },
+    {
+      "name": "documentation",
+      "description": "Improvements or additions to documentation",
+      "color": "0075ca"
+    },
+    {
+      "name": "duplicate",
+      "description": "This issue or pull request already exists",
+      "color": "cfd3d7"
+    },
+    {
+      "name": "enhancement",
+      "description": "New feature or request",
+      "color": "a2eeef"
+    },
+    {
+      "name": "good first issue",
+      "description": "Good for newcomers",
+      "color": "7057ff"
+    },
+    {
+      "name": "help wanted",
+      "description": "Extra attention is needed",
+      "color": "008672"
+    },
+    {
+      "name": "invalid",
+      "description": "This doesn't seem right",
+      "color": "e4e669"
+    },
+    {
+      "name": "question",
+      "description": "Further information is requested",
+      "color": "d876e3"
+    },
+    {
+      "name": "wontfix",
+      "description": "This will not be worked on",
+      "color": "ffffff"
+    },
+    {
+      "name": "lang/swift",
+      "description": "Needs Swift: SwiftUI, TCA, UIKit/AppKit, SwiftPM, the Apple toolchain",
+      "color": "1d76db"
+    },
+    {
+      "name": "lang/kotlin",
+      "description": "Needs Kotlin: Compose, UDF, Gradle, the Android toolchain",
+      "color": "1d76db"
+    },
+    {
+      "name": "lang/typescript",
+      "description": "Needs TypeScript: React, Redux, Node and Bun CLIs, the web toolchain",
+      "color": "1d76db"
+    },
+    {
+      "name": "lang/csharp",
+      "description": "Needs C#: WinUI, UDF, .NET, MSBuild and NuGet, the Windows toolchain",
+      "color": "1d76db"
+    },
+    {
+      "name": "lang/prose",
+      "description": "Needs no code language: canon, governance, documentation, agentic prose, specifications",
+      "color": "1d76db"
+    },
+    {
+      "name": "job/discovery",
+      "description": "Framing the problem, the user, the evidence, the non-goals and what success measures",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/requirements",
+      "description": "Observable requirements, acceptance criteria, activation and divergence contracts",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/analysis",
+      "description": "Impact mapping, archaeology, ownership, debt and test-gap analysis before a change",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/backlog",
+      "description": "Filing with reconciliation, classification, consolidation, epic waves, delivery planning",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/orchestration",
+      "description": "Non-overlapping ownership, bounded parallelism, handoff schemas, fan-in verification",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/architecture",
+      "description": "Responsibilities, interfaces, dependency direction, state and effect design, large refactors",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/api-design",
+      "description": "A library's public contract: names, types, errors, lifecycle, supported platforms and runtimes",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/ux",
+      "description": "Normal, loading, empty, offline, error and recovery journeys with no dead ends",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/ui",
+      "description": "Hierarchy, layout, interaction, responsiveness, theming and every specified state",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/implementation",
+      "description": "Idiomatic code conforming to architecture and requirements, with passing builds and checks",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/integration",
+      "description": "Schemas, timeouts, retries, idempotency, serialization, platform-service substitution",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/security",
+      "description": "Data classes, permissions, secrets, supply chain, abuse and injection; remediation verified",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/accessibility",
+      "description": "Semantics, focus, scaling, contrast, assistive technologies, pluralization, string expansion",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/unit-tests",
+      "description": "Deterministic tests protecting pure logic, transitions, effects, cancellation and errors",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/integration-tests",
+      "description": "Modules and external boundaries proven together; shared fixtures; cross-version matrices",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/ui-automation",
+      "description": "Critical journeys on representative devices with stable selectors and visual evidence",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/performance",
+      "description": "Startup, responsiveness, memory, CPU, network, battery and throughput against budgets",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/review",
+      "description": "Challenging correctness, security, compatibility and tests; every finding disposed",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/release",
+      "description": "Versioning, packaging, signing, provenance, rollout, hotfix branches and backports",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/ci-cd",
+      "description": "Reproducibility, least privilege, cache correctness, gates, retries, idempotent deployment",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/observability",
+      "description": "Privacy-safe events, metrics, alerts, dashboards; production results against baselines",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/triage",
+      "description": "Impact, severity, affected versions, timeline, containment, owner and priority",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/bug-fix",
+      "description": "The smallest reliable reproduction, the first violated invariant, the smallest correct change",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/refactor",
+      "description": "Structure improved behind stable public contracts, with characterization evidence",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/upgrades",
+      "description": "Transitive changes, compatibility, deprecations, licenses, vulnerabilities, locks, rollback",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/machinery",
+      "description": "Deterministic compiler, project, generator, linter, bootstrap and policy-enforcement behaviour",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/documentation",
+      "description": "Setup, architecture, operations, troubleshooting and examples aligned with released behaviour",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/migration",
+      "description": "Ordered, resumable, idempotent migrations with validation, rollback and consumer codemods",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/deprecation",
+      "description": "Consumer inventory, warnings, migration paths, removal criteria, archival and provenance",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/mechanical-edit",
+      "description": "Deterministic transformations with no semantic drift, validated by build, tests and checks",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/prose-authoring",
+      "description": "Skills, personas, rules and canon: invariants, decision rules, outputs, failures, verification",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/schema",
+      "description": "Versioned machine-readable contracts with validation, defaults, unknown fields, migrations",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/adapters",
+      "description": "Canonical semantics compiled into each surface; generated files marked and reproducible",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/evals",
+      "description": "Rubrics, fixtures, trajectories, grades and costs; a real failure added before prose changes",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/drift-review",
+      "description": "Generated adapters and observed behaviour compared against canon; unexplained divergence blocked",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/parity",
+      "description": "Porting a behaviour across platforms; in a product repo it sets the parity domain for every job",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/onboarding",
+      "description": "nen/contract.json, nen/workflow.json, labels, permission packs and surface placement",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/provisioning",
+      "description": "Self-hosted runners, nen binding, device trust, signing identities and host toolchains",
+      "color": "5319e7"
+    },
+    {
+      "name": "job/delivery-ops",
+      "description": "Commits, PR preparation, reviewer rounds, thread settlement, catch-up, CI redrive, release PRs",
+      "color": "5319e7"
+    },
+    {
+      "name": "model/claude",
+      "description": "hatsu:direct's primary pick is on the Claude line (Anthropic)",
+      "color": "0e8a16"
+    },
+    {
+      "name": "model/gpt",
+      "description": "hatsu:direct's primary pick is on the GPT line (OpenAI)",
+      "color": "0e8a16"
+    },
+    {
+      "name": "model/gemini",
+      "description": "hatsu:direct's primary pick is on the Gemini line (Google)",
+      "color": "0e8a16"
+    },
+    {
+      "name": "model/grok",
+      "description": "hatsu:direct's primary pick is on the Grok line (xAI, served by Cursor)",
+      "color": "0e8a16"
+    },
+    {
+      "name": "model/composer",
+      "description": "hatsu:direct's primary pick is on Cursor's Composer line",
+      "color": "0e8a16"
+    }
+  ]
+}

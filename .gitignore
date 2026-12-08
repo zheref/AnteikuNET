@@ -1,0 +1,15 @@
+# Written by `nen scaffold new`. nen/ holds committed configuration;
+# .nen/ is where every nen verb writes generated output, and it is never
+# committed -- the one-character difference is what keeps a build log out of
+# a review.
+.nen/
+# nen/workflow.json's reports.dir -- generated reports, never committed.
+Reports/
+# pnpm install / gatsby build generated output.
+node_modules/
+.cache/
+public/
+.claude/worktrees/
+# Jest reports (nen shu test / coverage).
+coverage/
+jest-results.json

@@ -1,0 +1,14 @@
+# Gatsby documents no pnpm support; pnpm recommends the hoisted linker for
+# tooling that does not work well with symlinks (https://pnpm.io/settings/node-modules).
+nodeLinker: hoisted
+# Reviewed dependency build scripts (https://pnpm.io/settings/build).
+allowBuilds:
+  gatsby: true
+  gatsby-cli: true
+  lmdb: true
+  msgpackr-extract: true
+  core-js: true
+  sharp: true
+  "@parcel/watcher": true
+  core-js-pure: false
+  es5-ext: false

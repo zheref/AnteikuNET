@@ -1,0 +1,126 @@
+{
+  "$schema": "nen.contract/v1",
+  "project": {
+    "lanes": {
+      "gatsby": {
+        "stack": "gatsby",
+        "cwd": "."
+      }
+    },
+    "defaultLane": "gatsby",
+    "verbs": {
+      "gatsby": {
+        "build": {
+          "exe": "node",
+          "argv": [
+            "node_modules/gatsby/cli.js",
+            "build"
+          ],
+          "why": "The repository's own build script. Its CI profile differs by one flag: `npx gatsby build --prefix-paths` when `PREFIX_PATHS=true`, else `npx gatsby build` -- a profile the declaration states, not a second row here. Runs the lane's installed Gatsby CLI by path (pnpm nodeLinker: hoisted keeps it at node_modules/gatsby), because nen does not put node_modules/.bin on PATH and a --eval wrapper leaks into gatsby-worker children (hatsu:okiro, 2026-12-07)."
+        },
+        "test": {
+          "exe": "node",
+          "argv": [
+            "--eval",
+            "const entry = require.resolve('jest/bin/jest'); process.argv.splice(1, 0, entry); require(entry)",
+            "--",
+            "--config",
+            "jest.config.cjs",
+            "--runInBand",
+            "--json",
+            "--outputFile=jest-results.json"
+          ],
+          "why": "Adoption recipe for Jest 29 and React Testing Library. Node resolves Jest from the lane, including packages hoisted by a workspace. Install the fixture's dependencies and adopt its config, preprocessor, setup and mocks before applying the recipe.",
+          "artifacts": [
+            "jest-results.json"
+          ]
+        },
+        "ui-test": {
+          "unsupported": "PROPOSED SEAT -- replace it. nen shu detect wrote this row because the reference pack proposes no command for 'ui-test' on gatsby; nen never invents one. The pack's own reason: No UI or E2E runner of any kind."
+        },
+        "lint": {
+          "unsupported": "PROPOSED SEAT -- replace it. nen shu detect wrote this row because the reference pack proposes no command for 'lint' on gatsby; nen never invents one. The pack's own reason: NO LINTER OF ANY KIND EXISTS IN THIS REPOSITORY."
+        },
+        "typecheck": {
+          "exe": "node",
+          "argv": [
+            "--eval",
+            "const entry = require.resolve('typescript/bin/tsc'); process.argv.splice(1, 0, entry); require(entry)",
+            "--",
+            "--noEmit"
+          ],
+          "why": "The owner's choice (hatsu:okiro, 2026-12-07): TypeScript 5.9.3 checks src/, gatsby-config.ts and the tests against tsconfig.json; Gatsby's own build strips types without checking them. Resolved through Node from the lane's own node_modules (the shape nen's Gatsby/Jest recipe uses), because nen does not put node_modules/.bin on PATH (hatsu:okiro, 2026-12-07)."
+        },
+        "release": {
+          "unsupported": "PROPOSED SEAT -- replace it. nen shu detect wrote this row because the reference pack proposes no command for 'release' on gatsby; nen never invents one. The pack's own reason: No release lane of any kind."
+        },
+        "dev": {
+          "exe": "node",
+          "argv": [
+            "node_modules/gatsby/cli.js",
+            "develop"
+          ],
+          "why": "Scripts `develop` and `start` are the same command; the repository's launch configuration adds a port (`npx gatsby develop -p 8000`), which is the declaration's argument to add. Runs the lane's installed Gatsby CLI by path (pnpm nodeLinker: hoisted keeps it at node_modules/gatsby), because nen does not put node_modules/.bin on PATH and a --eval wrapper leaks into gatsby-worker children (hatsu:okiro, 2026-12-07)."
+        },
+        "run": {
+          "exe": "node",
+          "argv": [
+            "node_modules/gatsby/cli.js",
+            "serve"
+          ],
+          "why": "Serves the PRODUCTION build on port 9000, so it requires a prior `build` exactly as every other `run` row in this pack does. Runs the lane's installed Gatsby CLI by path (pnpm nodeLinker: hoisted keeps it at node_modules/gatsby), because nen does not put node_modules/.bin on PATH and a --eval wrapper leaks into gatsby-worker children (hatsu:okiro, 2026-12-07)."
+        },
+        "coverage": {
+          "exe": "node",
+          "argv": [
+            "--eval",
+            "const entry = require.resolve('jest/bin/jest'); process.argv.splice(1, 0, entry); require(entry)",
+            "--",
+            "--config",
+            "jest.config.cjs",
+            "--runInBand",
+            "--coverage",
+            "--coverageReporters=lcov",
+            "--coverageDirectory=coverage"
+          ],
+          "why": "The same adopted Jest suite writes LCOV readable by nen shu coverage. collectCoverageFrom must name the consumer source set, including untested files. Missing reports refuse; threshold.met and touched-file ladder bands report unmet policy without inventing verification or changing runner exit semantics.",
+          "artifacts": [
+            "coverage/lcov.info"
+          ]
+        }
+      }
+    },
+    "hosts": {
+      "*": [
+        "darwin",
+        "linux",
+        "win32"
+      ]
+    },
+    "targets": {},
+    "kind": "product",
+    "$kind": "one of: product | process | library",
+    "toolchain": {
+      "node": {
+        "version": ">=18.0.0",
+        "probe": [
+          "node",
+          "--version"
+        ],
+        "versionFrom": "first-semver-on-stdout",
+        "installer": "verify-only",
+        "why": "Gatsby 5.16.1 declares engines node >=18.0.0 <26 (nen reads floors only; the <26 ceiling is stated here, not enforced); a Node install is a host decision."
+      },
+      "pnpm": {
+        "version": "11.25.0",
+        "probe": [
+          "pnpm",
+          "--version"
+        ],
+        "versionFrom": "first-semver-on-stdout",
+        "installer": "verify-only",
+        "why": "package.json packageManager pins pnpm@11.25.0; pnpm-workspace.yaml (nodeLinker, allowBuilds) is read by it."
+      }
+    }
+  }
+}

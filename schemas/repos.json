@@ -1,0 +1,27 @@
+{
+  "$comment": "Issue-routing registry for AnteikuNET, seeded by hatsu:okiro on 2026-12-07 from the owner's answers: slug zheref/AnteikuNET, kind product, product code ANT. HA and NN route Hatsu and nen issues. 'consumes' is empty: no reusable tool workflow is called.",
+  "consumers": [
+    {
+      "repo": "zheref/AnteikuNET",
+      "role": "AnteikuNET -- the static intranet home page served on the Mac Studio's port 80, Gatsby",
+      "kind": "product",
+      "gate": "G2",
+      "consumes": []
+    }
+  ],
+  "maintained_tools": [
+    {
+      "repo": "zheref/hatsu",
+      "role": "Hatsu workflow and skill prose"
+    },
+    {
+      "repo": "zheref/nen",
+      "role": "Shared deterministic machinery"
+    }
+  ],
+  "product_codes": {
+    "ANT": "zheref/AnteikuNET",
+    "HA": "zheref/hatsu",
+    "NN": "zheref/nen"
+  }
+}

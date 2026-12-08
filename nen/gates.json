@@ -1,0 +1,44 @@
+{
+  "$schema": "nen.gates/v1",
+  "version": 1,
+  "$comment": "Seeded by 'nen scaffold migrate' (zheref/nen#592). A seed, not a ruling, and it FAILS CLOSED: Copilot owes a review round at head on every pull request, requested or not, and no other reviewer or approval stands in for it, so nothing reads ready until Copilot has reviewed. Name the reviewers this repository actually uses (and mark one bounded_policy_exempt only if a pending request is the round you want), and the author and branch prefix its delivery pull requests use, then re-run 'nen schema check --repo .'.",
+  "reviewers": [
+    {
+      "$comment": "Posts as copilot-pull-request-reviewer[bot]; a request reads Copilot. NOT bounded_policy_exempt: its round is owed at head whether or not it was requested, so a pull request nobody asked it to review is not ready.",
+      "name": "copilot",
+      "login_pattern": {
+        "pattern": "^(copilot|copilot-pull-request-reviewer(\\[bot\\])?)$",
+        "ignoreCase": true
+      }
+    }
+  ],
+  "approval_policy": "review-round-only",
+  "$approval_policy": "one of: required | review-round-only",
+  "default_approvers": [],
+  "base_reviewers": [
+    "copilot"
+  ],
+  "delivery": {
+    "$comment": "A GitHub login cannot contain a space, so this pattern matches no author and the carve-out applies to no pull request until it names the delivery author. head_ref_prefixes covers the fixed head of every branch the branch.template 'nen scaffold init' writes cuts, with its models block (templates/workflow.json); see docs/USAGE.md#delivery-pr-identity, so 'nen schema check' reads no drift on a freshly seeded repository; keep it in step with nen/workflow.json's branch.template and models (zheref/nen#657).",
+    "author_pattern": {
+      "pattern": "^no author declared$",
+      "ignoreCase": false
+    },
+    "head_ref_prefixes": [
+      "claude/",
+      "fable/",
+      "opus/",
+      "sonnet/",
+      "haiku/",
+      "codex/",
+      "astra/",
+      "sol/",
+      "terra/",
+      "luna/",
+      "cursor/",
+      "grok/",
+      "composer/"
+    ],
+    "labels": []
+  }
+}
