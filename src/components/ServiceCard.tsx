@@ -48,7 +48,8 @@ const ServiceCard: React.FC<ServiceCardProps> = ({ service, href, status, index 
         </h3>
         <p className="card__address">
           <span className="card__port">{portLabel(service)}</span>
-          {shown ? <span className="card__address-text">{shown}</span> : null}
+          {/* A real space, so the port and address never read as one word. */}
+          {shown ? <> <span className="card__address-text">{shown}</span></> : null}
         </p>
         <p className="card__description">{service.description}</p>
       </div>

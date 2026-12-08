@@ -137,10 +137,11 @@ export function parseServices(raw: unknown): Service[] {
 
 /**
  * The port an http(s) address points at: the explicit one, else the scheme's
- * default (80 or 443). The host may be the {host} token or an IPv6 literal.
+ * default (80 or 443). The host may be the {host} token or an IPv6 literal,
+ * and may follow userinfo ("user:pass@"), whose colon is not a port.
  */
 export function portOf(address: string): number {
-  const match = /^(https?):\/\/(?:\[[^\]]*\]|[^/:?#]*)(?::(\d+))?/i.exec(address)
+  const match = /^(https?):\/\/(?:[^/?#@]*@)?(?:\[[^\]]*\]|[^/:?#]*)(?::(\d+))?/i.exec(address)
   if (!match) throw new Error(`not an http(s) address: ${address}`)
   if (match[2] !== undefined) return Number(match[2])
   return match[1].toLowerCase() === "https" ? 443 : 80

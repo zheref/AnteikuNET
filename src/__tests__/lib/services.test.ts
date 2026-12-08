@@ -172,6 +172,15 @@ describe("ports", () => {
     expect(() => portOf("ftp://x")).toThrow(/not an http/)
   })
 
+  test("portOf skips userinfo, whose colon is not a port", () => {
+    expect(portOf("http://u:p@192.168.1.81:4777/")).toBe(4777)
+    expect(portOf("http://user@{host}:3048/")).toBe(3048)
+    expect(portOf("https://u:p@host/")).toBe(443)
+    expect(
+      parseServices({ services: [entry({ address: "http://u:p@192.168.1.81:4777/", port: 4777 })] })[0].port,
+    ).toBe(4777)
+  })
+
   test("portLabel states the port in words, or says when there is none", () => {
     expect(portLabel({ port: 4777 })).toBe("Port 4777")
     expect(portLabel({ port: null })).toBe("No web port")

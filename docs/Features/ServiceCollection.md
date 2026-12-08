@@ -21,6 +21,8 @@ from the visitor's own browser, whether each one answers. Source: ANT#1
   address, and is left out of the up count. The summary then reads, for example,
   "7 of 7 services up · 1 not served yet".
 - Entries with a `group` are shown under that group's heading, in the order the file lists them.
+- Any HTTP answer counts as up, including an error status such as 401 (Explore Almighty asks
+  for sign-in); only a network error or a timeout is down.
 - Every card starts as "Checking" and becomes "Up" or "Down". The browser re-checks every
   20 seconds, and gives each request up to 8 seconds, so a change shows within 30 seconds.
   A hidden tab skips its checks and re-checks when it is shown again.

@@ -9,6 +9,15 @@ test("an answering service is up, through a no-cors request (AC-2)", async () =>
   )
 })
 
+test("an error status such as 401 still answers, so the service is up", async () => {
+  // A sign-in wall (Explore Almighty) answers 401: in the browser the no-cors
+  // response is opaque, and a test double may expose the status; both are up.
+  for (const response of [{ type: "opaque", status: 0 }, { type: "basic", status: 401, ok: false }]) {
+    const fetchImpl = jest.fn().mockResolvedValue(response)
+    await expect(checkReachability("http://192.168.1.81:4777/", { fetchImpl })).resolves.toBe("up")
+  }
+})
+
 test("a network error is down (AC-2)", async () => {
   const fetchImpl = jest.fn().mockRejectedValue(new TypeError("Failed to fetch"))
   await expect(checkReachability("http://host:9/", { fetchImpl })).resolves.toBe("down")

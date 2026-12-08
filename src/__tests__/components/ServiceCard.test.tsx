@@ -25,6 +25,8 @@ test("before the host is known the card shows its name without a broken link", (
   expect(screen.queryByText(/\{host\}/)).toBeNull()
   expect(screen.getByText("Checking")).toBeInTheDocument()
   expect(screen.getByText("Port 32400")).toHaveClass("card__port")
+  // A real space separates the port from the address, so they never read as one word.
+  expect(document.querySelector(".card__address")?.textContent).toBe("Port 32400 …:32400")
 })
 
 test("the card carries its stagger index for the entrance motion", () => {
