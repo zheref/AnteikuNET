@@ -1,0 +1,26 @@
+{
+  "$comment": "The AnteikuNET collection. One object per service on the Mac Studio; a rebuild picks up every change (AC-6). address is a full URL; {host} is replaced in the browser with the host the page was opened on, so an entry keeps working if the Mac Studio's LAN address changes. icon is an emoji or a short glyph, or a path under static/ (starting with '/'). group is optional. These entries are PLACEHOLDERS until the owner supplies the real list (ANT#1 AS-3).",
+  "services": [
+    {
+      "name": "AnteikuNET",
+      "icon": "☕",
+      "address": "http://{host}/",
+      "description": "This page: every service on the Mac Studio, with live status.",
+      "group": "Intranet"
+    },
+    {
+      "name": "Example web app",
+      "icon": "🧪",
+      "address": "http://{host}:3000/",
+      "description": "Placeholder entry: replace with a real service and its port.",
+      "group": "Development"
+    },
+    {
+      "name": "Example dashboard",
+      "icon": "📊",
+      "address": "http://{host}:8080/",
+      "description": "Placeholder entry: replace with a real service and its port.",
+      "group": "Development"
+    }
+  ]
+}
