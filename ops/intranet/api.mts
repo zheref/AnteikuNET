@@ -27,6 +27,8 @@ import { isAction } from "./control.mts"
 export const COOKIE_NAME = "anteikunet_session"
 export const CSRF_HEADER = "x-csrf-token"
 export const MAX_BODY_BYTES = 4096
+/** A request body that has not arrived by then is dropped (408), so a stalled upload holds nothing. */
+export const BODY_TIMEOUT_MS = 10_000
 /** Sign-ins verified at once, across every client: each one is a scrypt run on the shared thread pool. */
 export const MAX_CONCURRENT_SIGN_INS = 2
 
@@ -40,6 +42,8 @@ export interface ApiOptions {
   snapshotTtlMs?: number
   /** Which Host headers the API answers; defaults to allowedHost (IP literals, localhost, .local, this machine). */
   hostAllowed?: (host: string) => boolean
+  /** How long a request body may take to arrive (BODY_TIMEOUT_MS by default). */
+  bodyTimeoutMs?: number
   now?: () => number
 }
 
@@ -118,10 +122,12 @@ export function sameOrigin(req: IncomingMessage): boolean {
   }
 }
 
-function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+function readJson(req: IncomingMessage, timeoutMs: number = BODY_TIMEOUT_MS): Promise<Record<string, unknown>> {
   const type = String(req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase()
   if (type !== "application/json") return Promise.reject(new HttpError(415, "Send JSON."))
   return new Promise((resolveBody, rejectBody) => {
+    const timer = setTimeout(() => rejectBody(new HttpError(408, "The request took too long.")), timeoutMs)
+    req.once("close", () => clearTimeout(timer))
     let size = 0
     let tooLarge = false
     const chunks: Buffer[] = []
@@ -132,6 +138,7 @@ function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
     })
     req.on("error", () => rejectBody(new HttpError(400, "Bad request.")))
     req.on("end", () => {
+      clearTimeout(timer)
       if (tooLarge) {
         rejectBody(new HttpError(413, "Request too large."))
         return
@@ -211,12 +218,13 @@ export function createApi(options: ApiOptions): ApiHandler {
     // check that none of them has counted yet. The attempt counts as a failure until it succeeds.
     const wait = limiter.retryAfter(key)
     if (wait > 0) throw new HttpError(429, "Too many failed sign-ins. Try again later.", { "Retry-After": String(wait) })
-    if (verifying >= MAX_CONCURRENT_SIGN_INS) throw new HttpError(429, "Too many sign-ins at once. Try again shortly.", { "Retry-After": "1" })
     limiter.fail(key)
+    const body = await readJson(req, options.bodyTimeoutMs)
+    // The scrypt slot is taken only once the body is here, so a stalled upload cannot hold it.
+    if (verifying >= MAX_CONCURRENT_SIGN_INS) throw new HttpError(429, "Too many sign-ins at once. Try again shortly.", { "Retry-After": "1" })
     verifying++
     let verified: boolean
     try {
-      const body = await readJson(req)
       verified = await credentials.verify(body.user, body.password)
     } finally {
       verifying--

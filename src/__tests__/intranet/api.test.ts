@@ -227,14 +227,43 @@ describe("sign-in", () => {
     await start({ credentials, limiter: new LoginLimiter({ max: 3, now: () => now }) })
     const replies = await Promise.all(Array.from({ length: 12 }, () => signIn("owner", "test-only-wrong-value-00")))
     const statuses = replies.map((r) => r.reply.status)
-    expect(statuses.filter((s) => s === 401).length).toBeLessThanOrEqual(MAX_CONCURRENT_SIGN_INS)
-    expect(statuses.filter((s) => s === 429).length).toBeGreaterThanOrEqual(12 - MAX_CONCURRENT_SIGN_INS)
-    expect(verifies).toBeLessThanOrEqual(MAX_CONCURRENT_SIGN_INS)
+    // Every attempt is counted before its first await, so the burst gets the address's 3 tries at most.
+    expect(statuses.filter((s) => s === 401).length).toBeLessThanOrEqual(3)
+    expect(statuses.filter((s) => s === 429).length).toBeGreaterThanOrEqual(9)
+    expect(verifies).toBeLessThanOrEqual(3)
+    expect(MAX_CONCURRENT_SIGN_INS).toBe(2)
     // Sequentially, the per-address limit still holds: max attempts in the window, then 429.
     await signIn("owner", "test-only-wrong-value-00")
     await signIn("owner", "test-only-wrong-value-00")
     expect((await signIn()).reply.status).toBe(429)
     expect(verifies).toBeLessThanOrEqual(3)
+  })
+
+  it("never lets a stalled upload hold a sign-in slot, and drops it after the body timeout", async () => {
+    await (async () => {
+      if (server) await close(server)
+      const api = createApi({ credentials: new Credentials(credentialsPath), controller: fake.controller, bodyTimeoutMs: 150 })
+      server = await listen(createStaticServer({ root: join(dir, "current"), api }), "127.0.0.1", 0)
+    })()
+    const { port } = server.address() as AddressInfo
+    const stalled = [0, 1, 2].map(
+      () =>
+        new Promise<number>((resolve) => {
+          const req = request(
+            { host: "127.0.0.1", port, path: "/api/session", method: "POST", headers: { ...JSON_HEADERS, "Content-Length": "200" } },
+            (res) => {
+              res.resume()
+              resolve(res.statusCode ?? 0)
+            },
+          )
+          req.on("error", () => resolve(0))
+          req.flushHeaders()
+        }),
+    )
+    await new Promise((r) => setTimeout(r, 30))
+    const owner = await signIn()
+    expect(owner.reply.status).toBe(200)
+    expect(await Promise.all(stalled)).toEqual([408, 408, 408])
   })
 
   it("is refused while the credentials file is unusable, saying why without a value (AC-6)", async () => {
