@@ -203,7 +203,7 @@ body {
   animation-delay: calc(min(var(--card-index, 0) * 30ms, 220ms) + 80ms);
 }
 
-.card:hover,
+.card:hover:where(:not([data-status="inactive"])),
 .card:focus-within {
   transform: translateY(-3px) scale(1.015);
   border-radius: var(--radius-card-hover);
@@ -214,7 +214,7 @@ body {
     0 20px 44px -14px rgb(var(--shadow-color) / 0.34);
 }
 
-.card:active {
+.card:active:where(:not([data-status="inactive"])) {
   transform: scale(0.97);
   border-radius: var(--radius-card-pressed);
 }
@@ -292,6 +292,22 @@ body {
   overflow-wrap: anywhere;
 }
 
+/*
+ * The port, labelled in words. Primary text on the card's own glass (no fill
+ * of its own), so it is held to the card-text contrast bar (SC-1); the outline
+ * is decoration and carries no meaning.
+ */
+.card__port {
+  display: inline-block;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1px var(--text-secondary);
+  color: var(--text);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .card__description {
   margin: 0.5rem 0 0;
   color: var(--text-secondary);
@@ -352,6 +368,35 @@ body {
   background: var(--status-checking-dot);
   /* Three beats (4.2 s), then still: inside WCAG 2.2.2's five seconds. */
   animation: breathe 1.4s var(--motion-effectsDefault) 3 alternate;
+}
+
+/* Not served yet: the neutral pill, with a hollow dot that never pulses. */
+.status--inactive {
+  background: var(--status-checking-fill);
+  color: var(--status-checking-text);
+}
+
+.status--inactive .status__dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--status-checking-dot);
+}
+
+/*
+ * An inactive entry is listed but not linked, so it does not read as a target:
+ * no hover lift or press (scoped out above with :where, which adds no
+ * specificity), no stretched hit area, and a dimmed icon. The icon is
+ * decoration (aria-hidden); the name, port and pill keep their full contrast.
+ */
+.card[data-status="inactive"] {
+  cursor: default;
+}
+
+.card__link--inactive::after {
+  content: none;
+}
+
+.card[data-status="inactive"] .card__icon {
+  opacity: 0.5;
 }
 
 @keyframes breathe {
@@ -556,5 +601,17 @@ body {
 
   .status__dot {
     background: CanvasText;
+  }
+
+  .card__port {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+    color: CanvasText;
+  }
+
+  .status--inactive .status__dot {
+    background: transparent;
+    box-shadow: none;
+    border: 1px solid CanvasText;
   }
 }

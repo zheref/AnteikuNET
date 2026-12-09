@@ -98,3 +98,36 @@ test("every custom property the stylesheet reads is declared by the token sheet"
   const missing = [...used].filter(name => !declared.has(name))
   expect(missing).toEqual([])
 })
+
+describe("the port label (SC-1)", () => {
+  const rule = (selector: string) => {
+    const start = css.indexOf(`${selector} {`)
+    expect(start).toBeGreaterThanOrEqual(0)
+    return css.slice(start, css.indexOf("}", start))
+  }
+
+  test("is primary card text on the card's own glass, so the card-text contrast bar governs it", () => {
+    const port = rule(".card__port")
+    expect(port).toMatch(/color: var\(--text\);/)
+    expect(port).not.toMatch(/background/)
+  })
+
+  test("stays legible in forced colours", () => {
+    expect(mediaBlock("(forced-colors: active)")).toMatch(/\.card__port\s*{[^}]*color: CanvasText;/)
+  })
+})
+
+describe("an inactive card does not read as a target", () => {
+  test("hover lift and press scale are scoped away from it, with no added specificity", () => {
+    expect(css).toMatch(/\.card:hover:where\(:not\(\[data-status="inactive"\]\)\),\s*\.card:focus-within\s*{\s*transform: translateY/)
+    expect(css).toMatch(/\.card:active:where\(:not\(\[data-status="inactive"\]\)\)\s*{\s*transform: scale/)
+    expect(css).not.toMatch(/^\.card:hover,$/m)
+    expect(css).not.toMatch(/^\.card:active {/m)
+  })
+
+  test("its name has no stretched hit area and its icon is visibly dimmed", () => {
+    expect(css).toMatch(/\.card__link--inactive::after\s*{\s*content: none;/)
+    expect(css).toMatch(/\.card\[data-status="inactive"\] \.card__icon\s*{\s*opacity: 0\.5;/)
+    expect(css).not.toMatch(/grayscale/)
+  })
+})

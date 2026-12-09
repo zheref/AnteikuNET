@@ -1,5 +1,5 @@
 {
-  "$comment": "The AnteikuNET collection. One object per service on the Mac Studio; a rebuild picks up every change (AC-6). address is a full URL; {host} is replaced in the browser with the host the page was opened on, so an entry keeps working if the Mac Studio's LAN address changes. icon is a path to an SVG under static/icons/ (starting with '/'), or an absolute http(s) image URL; an emoji or short glyph still renders but is discouraged (UX-6). group is optional. These entries are PLACEHOLDERS until the owner supplies the real list (ANT#1 AS-3).",
+  "$comment": "The AnteikuNET collection. One object per service on the Mac Studio; a rebuild picks up every change (AC-6). address is a full URL; {host} is replaced in the browser with the host the page was opened on, so an entry keeps working if the Mac Studio's LAN address changes (use a literal IP only for a service that does not listen on every interface). icon is a path to an SVG under static/icons/ (starting with '/'), or an absolute http(s) image URL; an emoji or short glyph still renders but is discouraged (UX-6). group is optional. active defaults to true; set it to false for a catalog product that is not served on the intranet yet: it is listed, never linked and never status-checked, and its address may be left out. port is optional: a card's port label is read from the address (80/443 when it names none); an entry with no address may state its port, and an entry with neither shows no web port. A stated port must match the address.",
   "services": [
     {
       "name": "AnteikuNET",
@@ -9,18 +9,60 @@
       "group": "Intranet"
     },
     {
-      "name": "Example web app",
-      "icon": "/icons/app.svg",
-      "address": "http://{host}:3000/",
-      "description": "Placeholder entry: replace with a real service and its port.",
-      "group": "Development"
+      "name": "Explore Almighty",
+      "icon": "/icons/telescope.svg",
+      "address": "http://192.168.1.81:4777/",
+      "description": "Watchman web app. Sign-in required.",
+      "group": "Products"
     },
     {
-      "name": "Example dashboard",
-      "icon": "/icons/dashboard.svg",
-      "address": "http://{host}:8080/",
-      "description": "Placeholder entry: replace with a real service and its port.",
-      "group": "Development"
+      "name": "GymKai",
+      "icon": "/icons/dumbbell.svg",
+      "address": "http://{host}:3048/",
+      "description": "GymKai web app.",
+      "group": "Products"
+    },
+    {
+      "name": "GymKai (Expo Go)",
+      "icon": "/icons/phone.svg",
+      "address": "http://{host}:8082/",
+      "description": "GymKai mobile dev server. Open this address in Expo Go on a phone, not in a browser.",
+      "group": "Products"
+    },
+    {
+      "name": "Filo",
+      "icon": "/icons/folder.svg",
+      "address": "http://{host}:3070/",
+      "description": "Filo web app.",
+      "group": "Products"
+    },
+    {
+      "name": "Kro Web",
+      "icon": "/icons/globe.svg",
+      "address": "http://{host}:3080/",
+      "description": "Kro progressive web app.",
+      "group": "Products"
+    },
+    {
+      "name": "Ztyle",
+      "icon": "/icons/hanger.svg",
+      "address": "http://{host}:3110/",
+      "description": "Ztyle app.",
+      "group": "Products"
+    },
+    {
+      "name": "SwiftCheats",
+      "icon": "/icons/book.svg",
+      "address": "http://{host}:3120/",
+      "description": "Swift cheat sheets, with TypeScript, Kotlin and C# side by side.",
+      "group": "Products"
+    },
+    {
+      "name": "AnteikuTV",
+      "icon": "/icons/tv.svg",
+      "description": "AnteikuTV tvOS app. No web service.",
+      "group": "Products",
+      "active": false
     }
   ]
 }

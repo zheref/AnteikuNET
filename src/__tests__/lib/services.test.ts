@@ -4,6 +4,8 @@ import {
   groupServices,
   isImageIcon,
   parseServices,
+  portLabel,
+  portOf,
   resolveAddress,
   slugify,
 } from "../../lib/services"
@@ -22,8 +24,42 @@ describe("parseServices", () => {
     expect(services.length).toBeGreaterThan(0)
     for (const s of services) {
       expect(s.name).not.toBe("")
-      expect(s.address).toMatch(/^https?:\/\//)
+      if (s.active) expect(s.address).toMatch(/^https?:\/\//)
     }
+  })
+
+  test("the repository data file lists the served catalog products as active, the rest as not served", () => {
+    const services = parseServices(servicesData)
+    const byName = Object.fromEntries(services.map(s => [s.name, s]))
+    expect(services.some(s => /^Example /.test(s.name))).toBe(false)
+    expect(byName["AnteikuNET"]).toMatchObject({ active: true, address: "http://{host}/" })
+    // watchman binds one LAN address only, so its entry names that address rather than {host}.
+    expect(byName["Explore Almighty"]).toMatchObject({ active: true, address: "http://192.168.1.81:4777/" })
+    expect(byName["GymKai"]).toMatchObject({ active: true, address: "http://{host}:3048/" })
+    expect(byName["GymKai (Expo Go)"]).toMatchObject({ active: true, address: "http://{host}:8082/" })
+    expect(byName["Filo"]).toMatchObject({ active: true, address: "http://{host}:3070/" })
+    expect(byName["Kro Web"]).toMatchObject({ active: true, address: "http://{host}:3080/" })
+    expect(byName["Ztyle"]).toMatchObject({ active: true, address: "http://{host}:3110/" })
+    expect(byName["SwiftCheats"]).toMatchObject({ active: true, address: "http://{host}:3120/" })
+    // AnteikuTV is a tvOS app: listed, with no web service to link or check.
+    expect(byName["AnteikuTV"]).toMatchObject({ active: false, address: null, port: null })
+    expect(services.filter(s => s.active)).toHaveLength(8)
+    expect(services.filter(s => !s.active).map(s => s.name)).toEqual(["AnteikuTV"])
+  })
+
+  test("every entry in the repository data file carries the port the maintainer recorded", () => {
+    const ports = Object.fromEntries(parseServices(servicesData).map(s => [s.name, s.port]))
+    expect(ports).toEqual({
+      AnteikuNET: 80,
+      "Explore Almighty": 4777,
+      GymKai: 3048,
+      "GymKai (Expo Go)": 8082,
+      Filo: 3070,
+      "Kro Web": 3080,
+      Ztyle: 3110,
+      SwiftCheats: 3120,
+      AnteikuTV: null,
+    })
   })
 
   test("returns typed entries in file order with trimmed fields and stable ids", () => {
@@ -38,8 +74,38 @@ describe("parseServices", () => {
       address: "http://{host}:32400/web",
       description: "Media server",
       group: "Media",
+      port: 32400,
+      active: true,
     })
     expect(services[1]).not.toHaveProperty("group")
+  })
+
+  test("active defaults to true and false marks an entry not served yet", () => {
+    const [plex, kro, ztyle] = parseServices({
+      services: [
+        entry(),
+        entry({ name: "Kro", address: undefined, active: false }),
+        entry({ name: "Ztyle", address: " http://{host}:3080/ ", active: false }),
+      ],
+    })
+    expect(plex.active).toBe(true)
+    expect(kro).toMatchObject({ active: false, address: null })
+    expect(ztyle).toMatchObject({ active: false, address: "http://{host}:3080/" })
+  })
+
+  test("the port comes from the address, else from the stated port, else none", () => {
+    const [fromAddress, stated, matching, none] = parseServices({
+      services: [
+        entry(),
+        entry({ name: "Kro", address: undefined, port: 3080, active: false }),
+        entry({ name: "Same", address: "http://{host}:3070/", port: 3070 }),
+        entry({ name: "TV", address: undefined, active: false }),
+      ],
+    })
+    expect(fromAddress.port).toBe(32400)
+    expect(stated.port).toBe(3080)
+    expect(matching.port).toBe(3070)
+    expect(none.port).toBeNull()
   })
 
   test("a new entry becomes a new service with no code change (AC-6)", () => {
@@ -66,6 +132,16 @@ describe("parseServices", () => {
     [{ services: [entry({ address: "http://" })] }, /is not a valid URL/],
     [{ services: [entry({ address: "http://{host}:abc/" })] }, /is not a valid URL/],
     [{ services: [entry({ address: "http://{host}:3000/ x" })] }, /is not a valid URL/],
+    [{ services: [entry({ address: undefined })] }, /services\[0\]\.address must be a non-empty string$/],
+    [{ services: [entry({ active: "no" })] }, /services\[0\]\.active must be true or false/],
+    [{ services: [entry({ active: false, address: "" })] }, /address must be a non-empty string when present/],
+    [{ services: [entry({ active: false, address: "ftp://x" })] }, /must start with http/],
+    [{ services: [entry({ port: "3070" })] }, /port must be an integer from 1 to 65535/],
+    [{ services: [entry({ port: 0 })] }, /port must be an integer from 1 to 65535/],
+    [{ services: [entry({ port: 70000 })] }, /port must be an integer from 1 to 65535/],
+    [{ services: [entry({ port: 30.5 })] }, /port must be an integer from 1 to 65535/],
+    [{ services: [entry({ port: 3070 })] }, /port 3070 disagrees with its address port 32400/],
+    [{ services: [entry({ active: false, address: "http://" })] }, /is not a valid URL/],
   ])("refuses malformed data %#", (raw, message) => {
     expect(() => parseServices(raw)).toThrow(message)
   })
@@ -84,6 +160,32 @@ describe("resolveAddress", () => {
   test("brackets an IPv6 host", () => {
     expect(resolveAddress("http://{host}:8080/", "fe80::1")).toBe("http://[fe80::1]:8080/")
     expect(resolveAddress("http://{host}/", "[::1]")).toBe("http://[::1]/")
+  })
+})
+
+describe("ports", () => {
+  test("portOf reads the explicit port or the scheme default", () => {
+    expect(portOf("http://{host}:4777/")).toBe(4777)
+    expect(portOf("http://192.168.1.81:4777/x?y=1")).toBe(4777)
+    expect(portOf("http://{host}/")).toBe(80)
+    expect(portOf("HTTPS://host/path")).toBe(443)
+    expect(portOf("http://[fe80::1]:8080/")).toBe(8080)
+    expect(portOf("http://[fe80::1]/")).toBe(80)
+    expect(() => portOf("ftp://x")).toThrow(/not an http/)
+  })
+
+  test("portOf skips userinfo, whose colon is not a port", () => {
+    expect(portOf("http://u:p@192.168.1.81:4777/")).toBe(4777)
+    expect(portOf("http://user@{host}:3048/")).toBe(3048)
+    expect(portOf("https://u:p@host/")).toBe(443)
+    expect(
+      parseServices({ services: [entry({ address: "http://u:p@192.168.1.81:4777/", port: 4777 })] })[0].port,
+    ).toBe(4777)
+  })
+
+  test("portLabel states the port in words, or says when there is none", () => {
+    expect(portLabel({ port: 4777 })).toBe("Port 4777")
+    expect(portLabel({ port: null })).toBe("No web port")
   })
 })
 
