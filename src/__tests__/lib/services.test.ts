@@ -40,9 +40,10 @@ describe("parseServices", () => {
     expect(byName["Filo"]).toMatchObject({ active: true, address: "http://{host}:3070/" })
     expect(byName["Kro Web"]).toMatchObject({ active: true, address: "http://{host}:3080/" })
     expect(byName["Ztyle"]).toMatchObject({ active: true, address: "http://{host}:3110/" })
+    expect(byName["SwiftCheats"]).toMatchObject({ active: true, address: "http://{host}:3120/" })
     // AnteikuTV is a tvOS app: listed, with no web service to link or check.
     expect(byName["AnteikuTV"]).toMatchObject({ active: false, address: null, port: null })
-    expect(services.filter(s => s.active)).toHaveLength(7)
+    expect(services.filter(s => s.active)).toHaveLength(8)
     expect(services.filter(s => !s.active).map(s => s.name)).toEqual(["AnteikuTV"])
   })
 
@@ -56,6 +57,7 @@ describe("parseServices", () => {
       Filo: 3070,
       "Kro Web": 3080,
       Ztyle: 3110,
+      SwiftCheats: 3120,
       AnteikuTV: null,
     })
   })

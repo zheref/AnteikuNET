@@ -51,6 +51,13 @@
       "group": "Products"
     },
     {
+      "name": "SwiftCheats",
+      "icon": "/icons/book.svg",
+      "address": "http://{host}:3120/",
+      "description": "Swift cheat sheets, with TypeScript, Kotlin and C# side by side.",
+      "group": "Products"
+    },
+    {
       "name": "AnteikuTV",
       "icon": "/icons/tv.svg",
       "description": "AnteikuTV tvOS app. No web service.",
