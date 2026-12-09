@@ -93,6 +93,7 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
           signInError={control.signInError}
           onSignIn={control.signIn}
           onSignOut={control.signOut}
+          onDismissError={control.clearSignInError}
         />
       ) : null}
       {groups.map(group => (

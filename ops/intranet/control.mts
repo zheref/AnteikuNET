@@ -10,10 +10,14 @@
  * fixed `launchctl` argv through execFile, with no shell, so nothing a request
  * carries is ever interpolated into a command.
  *
- * Start never rebuilds (ANT#9 OQ-5): it loads or kicks the agent lanctl already
- * wrote, as `lanctl restart` does, and never runs `lanctl up`. It does not call
- * lanctl itself, because lanctl rewrites the agent's plist from the caller's
- * PATH, and the intranet server's PATH is launchd's minimal one.
+ * lanctl owns these agents: their labels, plists and builds. This module only
+ * loads, kicks and unloads what lanctl installed, and differs from lanctl on
+ * purpose in two ways. Start never rebuilds (ANT#9 OQ-5) and never runs
+ * `lanctl up`, and restart is `kickstart -k` on the loaded job, whereas
+ * `lanctl restart` boots the agent out, REWRITES its plist from the caller's
+ * PATH and loads it again. The intranet server's PATH is launchd's minimal one,
+ * so calling lanctl from here would write a broken PATH into the agent. Neither
+ * action repeats lanctl's check that another process holds the service's port.
  *
  * When the owner is logged out, `gui/<uid>` does not exist, and every action is
  * refused with a reason the page shows (OQ-4). No helper daemon is involved.
@@ -42,6 +46,9 @@ export const CONTROLLABLE: Readonly<Record<string, string>> = Object.freeze({
   ztyle: "com.zheref.lan.ztyle.web",
   swiftcheats: "com.zheref.lan.swift-cheatsheets.web",
 })
+
+/** By absolute path, never looked up through PATH. */
+export const LAUNCHCTL = "/bin/launchctl"
 
 export const UNREACHABLE_REASON =
   "The owner is not logged in to the Mac Studio, or the intranet server cannot reach that login session, so services cannot be started or stopped right now."
@@ -129,7 +136,7 @@ export function createController(options: ControllerOptions): Controller {
   const ids = Object.freeze(Object.keys(table))
 
   async function read(): Promise<Map<string, number> | null> {
-    const out = await exec("launchctl", ["print", domain])
+    const out = await exec(LAUNCHCTL, ["print", domain])
     return out.code === 0 ? parseDomainServices(out.stdout) : null
   }
 
@@ -146,7 +153,7 @@ export function createController(options: ControllerOptions): Controller {
   }
 
   async function run(args: string[]): Promise<string | null> {
-    const out = await exec("launchctl", args)
+    const out = await exec(LAUNCHCTL, args)
     if (out.code === 0) return null
     const detail = firstLine(out.stderr) || firstLine(out.stdout)
     return `launchctl ${args[0]} failed (exit ${out.code})${detail ? `: ${detail}` : ""}`

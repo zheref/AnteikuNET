@@ -71,22 +71,28 @@ const ServiceCard: React.FC<ServiceCardProps> = ({ service, href, status, index,
       </div>
       {controls && service.active ? (
         <div className="card__controls" role="group" aria-label={`Control ${service.name}`}>
-          {CONTROL_ACTIONS.map(action => (
-            <button
-              key={action}
-              type="button"
-              className="card__control"
-              aria-label={`${ACTION_LABEL[action]} ${service.name}`}
-              disabled={
-                controls.pending !== null ||
-                (action === "start" && controls.state === "running") ||
-                (action === "stop" && controls.state === "stopped")
-              }
-              onClick={() => controls.onAction(action)}
-            >
-              {ACTION_LABEL[action]}
-            </button>
-          ))}
+          {CONTROL_ACTIONS.map(action => {
+            // aria-disabled rather than disabled: the button keeps focus while its action runs
+            // and after it settles, so a keyboard user is never dropped back to the page.
+            const unavailable =
+              controls.pending !== null ||
+              (action === "start" && controls.state === "running") ||
+              (action === "stop" && controls.state === "stopped")
+            return (
+              <button
+                key={action}
+                type="button"
+                className="card__control"
+                aria-label={`${ACTION_LABEL[action]} ${service.name}`}
+                aria-disabled={unavailable || undefined}
+                onClick={() => {
+                  if (!unavailable) controls.onAction(action)
+                }}
+              >
+                {ACTION_LABEL[action]}
+              </button>
+            )
+          })}
           <span className="card__control-message" role="status">
             {controls.pending ? PENDING_LABEL[controls.pending] : controls.message}
           </span>

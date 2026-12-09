@@ -21,6 +21,7 @@ export interface ServiceControl {
   signInError: string | null
   signIn(user: string, password: string): Promise<boolean>
   signOut(): Promise<void>
+  clearSignInError(): void
   act(id: string, action: ControlAction): Promise<void>
 }
 
@@ -115,5 +116,7 @@ export function useServiceControl(
     [status?.csrf, fetchImpl, refresh],
   )
 
-  return { status, pending, messages, signingIn, signInError, signIn, signOut, act }
+  const clearSignInError = React.useCallback(() => setSignInError(null), [])
+
+  return { status, pending, messages, signingIn, signInError, signIn, signOut, clearSignInError, act }
 }

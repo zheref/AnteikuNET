@@ -331,6 +331,12 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+  /* Only the buttons catch the pointer; the rest of the strip still opens the service. */
+  pointer-events: none;
+}
+
+.card__control {
+  pointer-events: auto;
 }
 
 .card__control,
@@ -349,13 +355,13 @@ body {
   transition: transform var(--motion-spatialFast-duration) var(--motion-spatialFast);
 }
 
-.card__control:hover:not(:disabled),
-.control__button:hover:not(:disabled) {
+.card__control:hover:not([aria-disabled="true"]),
+.control__button:hover:not([aria-disabled="true"]) {
   transform: scale(1.04);
 }
 
-.card__control:active:not(:disabled),
-.control__button:active:not(:disabled) {
+.card__control:active:not([aria-disabled="true"]),
+.control__button:active:not([aria-disabled="true"]) {
   transform: scale(0.96);
 }
 
@@ -366,15 +372,15 @@ body {
   outline-offset: 2px;
 }
 
-.card__control:disabled,
-.control__button:disabled {
+.card__control[aria-disabled="true"],
+.control__button[aria-disabled="true"] {
   cursor: default;
   opacity: 0.55;
 }
 
 .card__control-message {
   color: var(--text-secondary);
-  font-size: 0.875rem;
+  font-size: 1rem;
 }
 
 .control {
@@ -408,7 +414,7 @@ body {
 .control__hint {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 0.875rem;
+  font-size: 1rem;
 }
 
 .control__field {
@@ -640,10 +646,10 @@ body {
     transition: none;
   }
 
-  .card__control:hover:not(:disabled),
-  .card__control:active:not(:disabled),
-  .control__button:hover:not(:disabled),
-  .control__button:active:not(:disabled) {
+  .card__control:hover:not([aria-disabled="true"]),
+  .card__control:active:not([aria-disabled="true"]),
+  .control__button:hover:not([aria-disabled="true"]),
+  .control__button:active:not([aria-disabled="true"]) {
     transform: none;
   }
 
@@ -733,7 +739,8 @@ body {
   .control,
   .status,
   .card__control,
-  .control__button {
+  .control__button,
+  .control__field input {
     border: 1px solid CanvasText;
     background: Canvas;
     color: CanvasText;

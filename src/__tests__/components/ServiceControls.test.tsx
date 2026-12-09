@@ -126,9 +126,9 @@ test("the signed-in owner gets Start, Stop and Restart only on listed, served ca
   expect(screen.getByText("Signed in. Start, stop or restart a service from its card.")).toBeInTheDocument()
   const filo = within(card("Filo"))
   expect(filo.getByRole("group", { name: "Control Filo" })).toBeInTheDocument()
-  expect(filo.getByRole("button", { name: "Start Filo" })).toBeDisabled()
-  expect(filo.getByRole("button", { name: "Stop Filo" })).toBeEnabled()
-  expect(filo.getByRole("button", { name: "Restart Filo" })).toBeEnabled()
+  expect(filo.getByRole("button", { name: "Start Filo" })).toHaveAttribute("aria-disabled", "true")
+  expect(filo.getByRole("button", { name: "Stop Filo" })).not.toHaveAttribute("aria-disabled")
+  expect(filo.getByRole("button", { name: "Restart Filo" })).not.toHaveAttribute("aria-disabled")
   expect(within(card("Explore Almighty")).queryByRole("button")).toBeNull()
   expect(within(card("Later")).queryByRole("button")).toBeNull()
 })
@@ -144,12 +144,15 @@ test("stopping a service shows progress, then the result, and re-checks reachabi
   await flush()
   const filo = within(card("Filo"))
   expect(filo.getByRole("status")).toHaveTextContent("Stopping…")
-  for (const name of ["Start Filo", "Stop Filo", "Restart Filo"]) expect(filo.getByRole("button", { name })).toBeDisabled()
+  for (const name of ["Start Filo", "Stop Filo", "Restart Filo"]) expect(filo.getByRole("button", { name })).toHaveAttribute("aria-disabled", "true")
+  // A second press while it runs sends nothing.
+  fireEvent.click(filo.getByRole("button", { name: "Restart Filo" }))
   release()
   await flush()
+  expect(server.calls.filter(c => c.startsWith("POST /api/control/"))).toEqual(["POST /api/control/filo/stop"])
   expect(filo.getByRole("status")).toHaveTextContent("Stopped.")
-  expect(filo.getByRole("button", { name: "Start Filo" })).toBeEnabled()
-  expect(filo.getByRole("button", { name: "Stop Filo" })).toBeDisabled()
+  expect(filo.getByRole("button", { name: "Start Filo" })).not.toHaveAttribute("aria-disabled")
+  expect(filo.getByRole("button", { name: "Stop Filo" })).toHaveAttribute("aria-disabled", "true")
   expect(server.calls).toContain("POST /api/control/filo/stop")
   expect(fetchImpl.mock.calls.length).toBeGreaterThan(checksBefore)
 
@@ -183,7 +186,9 @@ test("says plainly why control is unavailable, off or unsupported (AC-6, AC-7)",
   offline.state.available = false
   const first = render(<ServiceCollection services={services} fetchImpl={jest.fn(() => Promise.resolve())} apiFetch={offline.apiFetch} />)
   await flush()
-  expect(screen.getByRole("status")).toHaveTextContent("The owner is not logged in to the Mac Studio.")
+  expect(screen.getByRole("region", { name: "Service controls" }).querySelector("[role=status]")).toHaveTextContent(
+    "The owner is not logged in to the Mac Studio.",
+  )
   expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull()
   first.unmount()
 
@@ -191,14 +196,14 @@ test("says plainly why control is unavailable, off or unsupported (AC-6, AC-7)",
   unset.state.credentialsReady = false
   const second = render(<ServiceCollection services={services} fetchImpl={jest.fn(() => Promise.resolve())} apiFetch={unset.apiFetch} />)
   await flush()
-  expect(screen.getByRole("status")).toHaveTextContent("Service controls are off: No dashboard credentials are set.")
+  expect(screen.getByText("Service controls are off: No dashboard credentials are set.")).toHaveAttribute("role", "status")
   second.unmount()
 
   const old = fakeServer()
   old.state.supported = false
   render(<ServiceCollection services={services} fetchImpl={jest.fn(() => Promise.resolve())} apiFetch={old.apiFetch} />)
   await flush()
-  expect(screen.getByRole("status")).toHaveTextContent("This server does not offer service controls.")
+  expect(screen.getByText("This server does not offer service controls.")).toHaveAttribute("role", "status")
 })
 
 test("while signed in, the page follows launchd's state on the status interval", async () => {
@@ -213,7 +218,7 @@ test("while signed in, the page follows launchd's state on the status interval",
       jest.advanceTimersByTime(1000)
     })
     await flush()
-    expect(within(card("Filo")).getByRole("button", { name: "Start Filo" })).toBeEnabled()
+    expect(within(card("Filo")).getByRole("button", { name: "Start Filo" })).not.toHaveAttribute("aria-disabled")
   } finally {
     jest.useRealTimers()
   }
@@ -243,7 +248,7 @@ test("the panel keeps sign-out reachable while control is unavailable, and shows
   const signedOut = { ...status, signedIn: false, csrf: null, available: true, reason: null }
   rerender(<ControlPanel status={signedOut} signingIn signInError={null} onSignIn={async () => false} onSignOut={onSignOut} />)
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
-  expect(screen.getByRole("button", { name: "Signing in…" })).toBeDisabled()
+  expect(screen.getByRole("button", { name: "Signing in…" })).toHaveAttribute("aria-disabled", "true")
 })
 
 test("a card shows no controls for an inactive entry even when handed some", () => {
@@ -260,4 +265,33 @@ test("a card shows no controls for an inactive entry even when handed some", () 
     </ul>,
   )
   expect(screen.queryByRole("button")).toBeNull()
+})
+
+test("focus is never dropped: Sign out after signing in, Sign in after Cancel or signing out, the pressed button after an action", async () => {
+  await renderCollection()
+  await signInAs()
+  expect(screen.getByRole("button", { name: "Sign out" })).toHaveFocus()
+  const stop = screen.getByRole("button", { name: "Stop Filo" })
+  stop.focus()
+  fireEvent.click(stop)
+  await flush()
+  expect(stop).toHaveFocus()
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }))
+  await flush()
+  expect(screen.getByRole("button", { name: "Sign in" })).toHaveFocus()
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+  expect(screen.getByRole("button", { name: "Sign in" })).toHaveFocus()
+})
+
+test("a sign-in error is tied to the fields and cleared when the form is dismissed and reopened", async () => {
+  await renderCollection()
+  await signInAs("wrong-value")
+  const alert = screen.getByRole("alert")
+  expect(screen.getByLabelText("Password")).toHaveAttribute("aria-invalid", "true")
+  expect(screen.getByLabelText("Password")).toHaveAttribute("aria-describedby", alert.id)
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
+  expect(screen.queryByRole("alert")).toBeNull()
+  expect(screen.getByLabelText("Password")).not.toHaveAttribute("aria-invalid")
 })

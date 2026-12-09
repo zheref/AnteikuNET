@@ -201,8 +201,21 @@ describe("install --scope daemon", () => {
     expect(unchanged.changed).toBe(false)
   })
 
-  it("copies every server module the runtime imports", () => {
-    expect([...RUNTIME_FILES].sort()).toEqual(["api.mts", "auth.mts", "control.mts", "serve.mts", "server.mts"])
+  it("copies exactly the modules serve.mts reaches, and they import only Node built-ins (ANT#9)", () => {
+    // Walk the relative imports from the launchd entry, as the runtime copy will resolve them.
+    const reached = new Set<string>()
+    const pending = ["serve.mts"]
+    while (pending.length) {
+      const file = pending.pop()!
+      if (reached.has(file)) continue
+      reached.add(file)
+      const source = readFileSync(join(RUNTIME_SOURCE, file), "utf8")
+      for (const [, spec] of source.matchAll(/^\s*(?:import|export)\b[^"']*?from\s+["']([^"']+)["']/gm)) {
+        if (spec.startsWith("./")) pending.push(spec.slice(2))
+        else expect(spec).toMatch(/^node:/)
+      }
+    }
+    expect([...reached].sort()).toEqual([...RUNTIME_FILES].sort())
   })
 })
 

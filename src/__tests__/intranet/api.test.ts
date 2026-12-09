@@ -4,7 +4,16 @@ import { request } from "node:http"
 import type { Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { join } from "node:path"
-import { COOKIE_NAME, clearedCookie, createApi, readCookie, sameOrigin, sessionCookie } from "../../../ops/intranet/api.mts"
+import {
+  COOKIE_NAME,
+  MAX_CONCURRENT_SIGN_INS,
+  allowedHost,
+  clearedCookie,
+  createApi,
+  readCookie,
+  sameOrigin,
+  sessionCookie,
+} from "../../../ops/intranet/api.mts"
 import { Credentials, LoginLimiter, Sessions, writeCredentials } from "../../../ops/intranet/auth.mts"
 import type { ActResult, Controller, Snapshot } from "../../../ops/intranet/control.mts"
 import { createStaticServer, listen } from "../../../ops/intranet/server.mts"
@@ -73,10 +82,12 @@ let fake: ReturnType<typeof fakeController>
 let logLines: string[]
 let now: number
 
-async function start(options: { controller?: Controller; limiter?: LoginLimiter; sessions?: Sessions } = {}): Promise<void> {
+async function start(
+  options: { controller?: Controller; limiter?: LoginLimiter; sessions?: Sessions; credentials?: Credentials } = {},
+): Promise<void> {
   if (server) await close(server)
   const api = createApi({
-    credentials: new Credentials(credentialsPath),
+    credentials: options.credentials ?? new Credentials(credentialsPath),
     controller: options.controller ?? fake.controller,
     limiter: options.limiter,
     sessions: options.sessions,
@@ -144,6 +155,25 @@ describe("status", () => {
     expect(fake.snapshots()).toBe(2)
   })
 
+  it("shares one launchctl read between parallel requests", async () => {
+    await Promise.all(Array.from({ length: 8 }, () => call(server, "GET", "/api/control")))
+    expect(fake.snapshots()).toBe(1)
+  })
+
+  it("drops a failed read so the next request tries again", async () => {
+    let n = 0
+    await start({
+      controller: fakeController({
+        snapshot: async () => {
+          if (n++ === 0) throw new Error("launchctl vanished")
+          return { available: true, reason: null, services: {} }
+        },
+      }).controller,
+    })
+    expect((await call(server, "GET", "/api/control")).status).toBe(500)
+    expect((await call(server, "GET", "/api/control")).status).toBe(200)
+  })
+
   it("says why control is off when the owner is not logged in (AC-7)", async () => {
     await start({
       controller: fakeController({ snapshot: async () => ({ available: false, reason: "not logged in", services: {} }) }).controller,
@@ -184,6 +214,27 @@ describe("sign-in", () => {
     const locked = await signIn()
     expect(locked.reply.status).toBe(429)
     expect(locked.reply.headers["retry-after"]).toBe("900")
+  })
+
+  it("counts parallel attempts before any is verified, so a burst cannot outrun the lockout", async () => {
+    const credentials = new Credentials(credentialsPath)
+    let verifies = 0
+    const realVerify = credentials.verify.bind(credentials)
+    credentials.verify = async (user, password) => {
+      verifies++
+      return realVerify(user, password)
+    }
+    await start({ credentials, limiter: new LoginLimiter({ max: 3, now: () => now }) })
+    const replies = await Promise.all(Array.from({ length: 12 }, () => signIn("owner", "test-only-wrong-value-00")))
+    const statuses = replies.map((r) => r.reply.status)
+    expect(statuses.filter((s) => s === 401).length).toBeLessThanOrEqual(MAX_CONCURRENT_SIGN_INS)
+    expect(statuses.filter((s) => s === 429).length).toBeGreaterThanOrEqual(12 - MAX_CONCURRENT_SIGN_INS)
+    expect(verifies).toBeLessThanOrEqual(MAX_CONCURRENT_SIGN_INS)
+    // Sequentially, the per-address limit still holds: max attempts in the window, then 429.
+    await signIn("owner", "test-only-wrong-value-00")
+    await signIn("owner", "test-only-wrong-value-00")
+    expect((await signIn()).reply.status).toBe(429)
+    expect(verifies).toBeLessThanOrEqual(3)
   })
 
   it("is refused while the credentials file is unusable, saying why without a value (AC-6)", async () => {
@@ -324,6 +375,21 @@ describe("routing", () => {
     expect((await call(server, "GET", "/api.html")).body).toBe("static")
     expect((await call(server, "GET", "/")).body).toBe("<h1>site</h1>")
     expect((await call(server, "POST", "/")).status).toBe(405)
+  })
+})
+
+describe("Host (DNS rebinding)", () => {
+  it("answers only IP literals, localhost, .local names and this machine's name", async () => {
+    expect((await call(server, "GET", "/api/control", { headers: { Host: "evil.example" } })).status).toBe(421)
+    expect((await call(server, "POST", "/api/session", { headers: { ...JSON_HEADERS, Host: "evil.example" }, body: "{}" })).status).toBe(421)
+    expect((await call(server, "GET", "/api/control", { headers: { Host: "mac-studio.local" } })).status).toBe(200)
+    expect((await call(server, "GET", "/", { headers: { Host: "evil.example" } })).status).toBe(200)
+    for (const ok of ["127.0.0.1:80", "192.168.1.81", "[::1]:80", "localhost:18680", "Mac-Studio.local", "mac-studio"]) {
+      expect(allowedHost(ok, "Mac-Studio.local")).toBe(true)
+    }
+    for (const bad of [undefined, "", "evil.example", "192.168.1.81.evil.example", "[evil]", "mac-studio.evil"]) {
+      expect(allowedHost(bad, "Mac-Studio.local")).toBe(false)
+    }
   })
 })
 

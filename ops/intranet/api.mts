@@ -18,6 +18,8 @@
  * line (AC-5).
  */
 import type { IncomingMessage, ServerResponse } from "node:http"
+import { isIP } from "node:net"
+import { hostname as osHostname } from "node:os"
 import { Credentials, LoginLimiter, Sessions, sameSecret } from "./auth.mts"
 import type { Controller, Snapshot } from "./control.mts"
 import { isAction } from "./control.mts"
@@ -25,6 +27,8 @@ import { isAction } from "./control.mts"
 export const COOKIE_NAME = "anteikunet_session"
 export const CSRF_HEADER = "x-csrf-token"
 export const MAX_BODY_BYTES = 4096
+/** Sign-ins verified at once, across every client: each one is a scrypt run on the shared thread pool. */
+export const MAX_CONCURRENT_SIGN_INS = 2
 
 export interface ApiOptions {
   credentials: Credentials
@@ -34,6 +38,8 @@ export interface ApiOptions {
   log?: (line: string) => void
   /** How long a status snapshot is reused, so a busy page cannot flood launchctl. */
   snapshotTtlMs?: number
+  /** Which Host headers the API answers; defaults to allowedHost (IP literals, localhost, .local, this machine). */
+  hostAllowed?: (host: string) => boolean
   now?: () => number
 }
 
@@ -79,6 +85,24 @@ export function sessionCookie(token: string, maxAgeSeconds: number): string {
 
 export function clearedCookie(): string {
   return `${COOKIE_NAME}=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0`
+}
+
+/**
+ * The Host names the API answers: an IP literal, localhost, a .local (Bonjour)
+ * name, or this machine's own name. A DNS-rebinding page reaches the server
+ * under its own domain name, so refusing other names closes that route.
+ */
+export function allowedHost(header: string | undefined, machine: string = osHostname()): boolean {
+  if (!header) return false
+  let host = header.trim().toLowerCase()
+  if (host.startsWith("[")) {
+    const end = host.indexOf("]")
+    return end > 0 && isIP(host.slice(1, end)) === 6
+  }
+  host = host.replace(/:\d+$/, "")
+  if (isIP(host)) return true
+  const self = machine.toLowerCase().replace(/\.local$/, "")
+  return host === "localhost" || host.endsWith(".local") || host === self
 }
 
 /** True unless the browser says the request came from another site. */
@@ -134,14 +158,20 @@ export function createApi(options: ApiOptions): ApiHandler {
   const log = options.log ?? (() => {})
   const now = options.now ?? Date.now
   const ttl = options.snapshotTtlMs ?? 2000
-  let cached: { at: number; value: Snapshot } | null = null
+  const hostAllowed = options.hostAllowed ?? ((host: string) => allowedHost(host))
+  let cached: { at: number; value: Promise<Snapshot> } | null = null
   let credentialVersion: string | null | undefined
+  let verifying = 0
 
-  async function snapshot(fresh = false): Promise<Snapshot> {
-    if (!fresh && cached && now() - cached.at < ttl) return cached.value
-    const value = await controller.snapshot()
-    cached = { at: now(), value }
-    return value
+  /** One launchctl read shared by every caller in the window, in flight included. */
+  function snapshot(): Promise<Snapshot> {
+    if (cached && now() - cached.at < ttl) return cached.value
+    const entry = { at: now(), value: controller.snapshot() }
+    cached = entry
+    entry.value.catch(() => {
+      if (cached === entry) cached = null
+    })
+    return entry.value
   }
 
   /** The credential state, dropping every session when the password changes or goes away. */
@@ -177,11 +207,21 @@ export function createApi(options: ApiOptions): ApiHandler {
     const state = await credentialState()
     if (!state.ok) throw new HttpError(503, `Service control is off: ${state.reason}.`)
     const key = clientKey(req)
+    // Check and count the attempt with no await in between, so parallel attempts cannot all pass a
+    // check that none of them has counted yet. The attempt counts as a failure until it succeeds.
     const wait = limiter.retryAfter(key)
     if (wait > 0) throw new HttpError(429, "Too many failed sign-ins. Try again later.", { "Retry-After": String(wait) })
-    const body = await readJson(req)
-    if (!(await credentials.verify(body.user, body.password))) {
-      limiter.fail(key)
+    if (verifying >= MAX_CONCURRENT_SIGN_INS) throw new HttpError(429, "Too many sign-ins at once. Try again shortly.", { "Retry-After": "1" })
+    limiter.fail(key)
+    verifying++
+    let verified: boolean
+    try {
+      const body = await readJson(req)
+      verified = await credentials.verify(body.user, body.password)
+    } finally {
+      verifying--
+    }
+    if (!verified) {
       log(`control: sign-in refused for ${key}`)
       throw new HttpError(401, "Wrong user name or password.")
     }
@@ -223,6 +263,7 @@ export function createApi(options: ApiOptions): ApiHandler {
   return async function handleApi(req, res, pathname) {
     const method = req.method ?? "GET"
     try {
+      if (!hostAllowed(String(req.headers.host ?? ""))) throw new HttpError(421, "Unknown host.")
       if (pathname === "/api/control") {
         if (method !== "GET") throw new HttpError(405, "Method not allowed.", { Allow: "GET" })
         await status(req, res)

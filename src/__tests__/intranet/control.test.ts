@@ -4,6 +4,7 @@ import servicesData from "../../data/services.json"
 import { parseServices } from "../../lib/services"
 import {
   ACTIONS,
+  LAUNCHCTL,
   CONTROLLABLE,
   UNREACHABLE_REASON,
   createController,
@@ -99,14 +100,14 @@ describe("controller", () => {
   it("stops with bootout, as lanctl down does (AC-2)", async () => {
     const fake = fakeDomain({ "com.example.lan.svc.web": 77 })
     expect(await make(fake).act("svc", "stop")).toEqual({ ok: true, id: "svc", action: "stop", state: "stopped" })
-    expect(fake.calls).toContainEqual(["launchctl", "bootout", "gui/501/com.example.lan.svc.web"])
+    expect(fake.calls).toContainEqual([LAUNCHCTL, "bootout", "gui/501/com.example.lan.svc.web"])
   })
 
   it("starts an unloaded agent from its existing plist, with no build (AC-3, OQ-5)", async () => {
     const fake = fakeDomain({})
     expect(await make(fake).act("svc", "start")).toEqual({ ok: true, id: "svc", action: "start", state: "running" })
     expect(fake.calls).toContainEqual([
-      "launchctl",
+      LAUNCHCTL,
       "bootstrap",
       "gui/501",
       join(home, "Library", "LaunchAgents", "com.example.lan.svc.web.plist"),
@@ -117,7 +118,7 @@ describe("controller", () => {
   it("kicks a loaded but idle agent, and leaves a running one alone", async () => {
     const idle = fakeDomain({ "com.example.lan.svc.web": 0 })
     expect((await make(idle).act("svc", "start")).ok).toBe(true)
-    expect(idle.calls).toContainEqual(["launchctl", "kickstart", "gui/501/com.example.lan.svc.web"])
+    expect(idle.calls).toContainEqual([LAUNCHCTL, "kickstart", "gui/501/com.example.lan.svc.web"])
     const running = fakeDomain({ "com.example.lan.svc.web": 5 })
     expect(await make(running).act("svc", "start")).toMatchObject({ ok: true, state: "running" })
     expect(running.calls.filter((c) => c[1] !== "print")).toEqual([])
@@ -126,7 +127,7 @@ describe("controller", () => {
   it("restarts a loaded agent with kickstart -k, and starts an unloaded one (AC-4)", async () => {
     const loaded = fakeDomain({ "com.example.lan.svc.web": 5 })
     expect(await make(loaded).act("svc", "restart")).toMatchObject({ ok: true, state: "running" })
-    expect(loaded.calls).toContainEqual(["launchctl", "kickstart", "-k", "gui/501/com.example.lan.svc.web"])
+    expect(loaded.calls).toContainEqual([LAUNCHCTL, "kickstart", "-k", "gui/501/com.example.lan.svc.web"])
     const unloaded = fakeDomain({})
     expect(await make(unloaded).act("svc", "restart")).toMatchObject({ ok: true, state: "running" })
     expect(unloaded.calls.some((c) => c[1] === "bootstrap")).toBe(true)
