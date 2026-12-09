@@ -1,5 +1,7 @@
 {
+  "files": ["./ops/intranet/anteikunet.mts", "./ops/intranet/serve.mts"],
   "compilerOptions": {
+    "allowImportingTsExtensions": true,
     "target": "esnext",
     "lib": ["dom", "esnext"],
     "jsx": "react",

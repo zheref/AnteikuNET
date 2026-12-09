@@ -9,7 +9,8 @@
     "build": "gatsby build",
     "serve": "gatsby serve",
     "clean": "gatsby clean",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "intranet": "node ops/intranet/anteikunet.mts"
   },
   "dependencies": {
     "gatsby": "5.16.1",
