@@ -11,6 +11,11 @@ export interface StatusSnapshot {
   lastChecked: Date | null
 }
 
+export interface ServiceStatus extends StatusSnapshot {
+  /** Check every target now, outside the interval (after a service is started or stopped). */
+  recheck(): void
+}
+
 /**
  * Polls every target's reachability on an interval (ANT#1 AC-2, AC-3, SC-2).
  * Each target's result is committed as soon as it settles, so one slow
@@ -22,7 +27,7 @@ export interface StatusSnapshot {
 export function useServiceStatus(
   targets: StatusTarget[],
   options: { intervalMs?: number; fetchImpl?: FetchLike } = {},
-): StatusSnapshot {
+): ServiceStatus {
   const intervalMs = options.intervalMs ?? CHECK_INTERVAL_MS
   const fetchImpl = options.fetchImpl
   const key = targets.map(t => `${t.id}=${t.url ?? ""}`).join("|")
@@ -30,6 +35,8 @@ export function useServiceStatus(
     statuses: Object.fromEntries(targets.map(t => [t.id, "checking" as Status])),
     lastChecked: null,
   }))
+  const runNow = React.useRef<(() => void) | null>(null)
+  const recheck = React.useCallback(() => runNow.current?.(), [])
 
   React.useEffect(() => {
     const ready = targets.filter((t): t is { id: string; url: string } => t.url !== null)
@@ -55,6 +62,7 @@ export function useServiceStatus(
     }
 
     runChecks()
+    runNow.current = runChecks
     const timer = setInterval(runChecks, intervalMs)
     const onVisible = () => {
       if (document.visibilityState === "visible") runChecks()
@@ -62,6 +70,7 @@ export function useServiceStatus(
     document.addEventListener("visibilitychange", onVisible)
     return () => {
       cancelled = true
+      if (runNow.current === runChecks) runNow.current = null
       controller?.abort()
       clearInterval(timer)
       document.removeEventListener("visibilitychange", onVisible)
@@ -69,5 +78,5 @@ export function useServiceStatus(
     // `key` stands for `targets`: it changes exactly when an id or url does.
   }, [key, intervalMs, fetchImpl])
 
-  return snapshot
+  return { ...snapshot, recheck }
 }

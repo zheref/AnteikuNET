@@ -54,7 +54,7 @@ test("shadows read the token sheet's colour, not a literal (UX-5)", () => {
 })
 
 test("body copy is never below 1rem (UX-8)", () => {
-  for (const selector of [".summary", ".card__description", ".footnote,\n.empty"]) {
+  for (const selector of [".summary", ".card__description", ".footnote,\n.empty", ".card__control-message", ".control__hint", ".control__note"]) {
     const start = css.indexOf(`${selector} {`)
     expect(start).toBeGreaterThanOrEqual(0)
     expect(css.slice(start, css.indexOf("}", start))).toMatch(/font-size: 1rem;/)
@@ -71,9 +71,9 @@ describe("reduced transparency and more contrast (AC-5)", () => {
   })
 
   test("hover and focus keep the opaque boundary instead of restoring the glass rim", () => {
-    expect(block).toMatch(/\.card,\s*\.card:hover,\s*\.card:focus-within,\s*\.notice,\s*\.summary\s*{/)
+    expect(block).toMatch(/\.card,\s*\.card:hover,\s*\.card:focus-within,\s*\.notice,\s*\.summary,\s*\.control\s*{/)
     expect(mediaBlock("(prefers-contrast: more)")).toMatch(
-      /\.card,\s*\.card:hover,\s*\.card:focus-within,\s*\.notice,\s*\.summary\s*{\s*box-shadow: inset 0 0 0 2px var\(--text\);/,
+      /\.card,\s*\.card:hover,\s*\.card:focus-within,\s*\.notice,\s*\.summary,\s*\.control\s*{\s*box-shadow: inset 0 0 0 2px var\(--text\);/,
     )
   })
 
@@ -120,7 +120,10 @@ describe("the port label (SC-1)", () => {
 describe("an inactive card does not read as a target", () => {
   test("hover lift and press scale are scoped away from it, with no added specificity", () => {
     expect(css).toMatch(/\.card:hover:where\(:not\(\[data-status="inactive"\]\)\),\s*\.card:focus-within\s*{\s*transform: translateY/)
-    expect(css).toMatch(/\.card:active:where\(:not\(\[data-status="inactive"\]\)\)\s*{\s*transform: scale/)
+    // Pressing a control button (ANT#9) does not press the card either; :where keeps it at zero specificity.
+    expect(css).toMatch(
+      /\.card:active:where\(:not\(\[data-status="inactive"\]\):not\(:has\(\.card__controls:active\)\)\)\s*{\s*transform: scale/,
+    )
     expect(css).not.toMatch(/^\.card:hover,$/m)
     expect(css).not.toMatch(/^\.card:active {/m)
   })
@@ -130,4 +133,15 @@ describe("an inactive card does not read as a target", () => {
     expect(css).toMatch(/\.card\[data-status="inactive"\] \.card__icon\s*{\s*opacity: 0\.5;/)
     expect(css).not.toMatch(/grayscale/)
   })
+})
+
+test("forced colours give every control and the sign-in fields a real border (ANT#9, WCAG 1.4.11)", () => {
+  const start = css.indexOf("@media (forced-colors: active)")
+  const block = css.slice(start)
+  expect(block).toMatch(/\.card__control,\s*\.control__button,\s*\.control__field input\s*{\s*border: 1px solid CanvasText;/)
+})
+
+test("unavailable controls stay focusable: styled by aria-disabled, never the disabled attribute (ANT#9)", () => {
+  expect(css).toMatch(/\.card__control\[aria-disabled="true"\],\s*\.control__button\[aria-disabled="true"\]\s*{/)
+  expect(css).not.toMatch(/\.card__control:disabled/)
 })

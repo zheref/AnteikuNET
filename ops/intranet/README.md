@@ -1,0 +1,111 @@
+# The always-on intranet site (ANT#2)
+
+The Mac Studio serves the built site at `http://<its LAN IP>/` (port 80, every interface) from a
+small Node static server (`server.mts`, Node built-ins only) kept alive by launchd.
+
+## Commands
+
+Run from any checkout of this repository that carries `ops/intranet/`, with Node 22.18 or later
+(the commands are TypeScript run by Node's own type stripping; the Mac Studio has Node 24):
+
+| Step | Command |
+|---|---|
+| First install (AC-1) | `pnpm intranet install --source .` (agent scope: serves while the owner is logged in) |
+| Serve from boot with nobody logged in (AC-2) | `pnpm intranet install --scope daemon`, then run the lines it prints once (they need `sudo`) |
+| Update to a newer build (AC-4) | `pnpm intranet deploy <checkout>` (any branch or worktree; `.` for this one) |
+| Deploy an already-built `public/` | `pnpm intranet deploy <checkout> --no-build` |
+| Roll back | `pnpm intranet rollback` (the release before the live one) or `pnpm intranet rollback <release-id>` |
+| Inspect | `pnpm intranet status` |
+| Set the dashboard's sign-in for service control (ANT#9) | `pnpm intranet set-password --user <name>` (prompts twice; `--password-stdin` reads one line) |
+| Remove (AC-6) | `pnpm intranet uninstall` (add `--purge` to delete the deploy directory and logs) |
+| Through nen | `nen shu deploy --repo <checkout> --target mac-studio-lan --run` |
+
+`deploy` builds the checkout (running `pnpm install --frozen-lockfile` first when it has no
+`node_modules`), copies its `public/` into a new release and switches the site to it. It never
+restarts the server and never needs a reinstall. Re-running `install` is safe (AC-5): it replaces
+the one job under the label `com.anteikunet.intranet` and refreshes the server code. Run `install`
+again after a change to any server module (`server.mts`, `serve.mts`, `api.mts`, `auth.mts`, `control.mts`), or after the Node install that launchd runs
+moves (for example, an nvm upgrade), because the plist records `process.execPath` at install time.
+
+## Where things live
+
+| Path | What |
+|---|---|
+| `~/Library/Application Support/AnteikuNET/current` | symlink to the live release; the server's root |
+| `~/Library/Application Support/AnteikuNET/releases/<UTC time>-<commit>/` | one copy of a build per deploy, the last 5 kept (`--keep <n>`) |
+| `~/Library/Application Support/AnteikuNET/releases/<id>.json` | where that build came from (never served) |
+| `~/Library/Application Support/AnteikuNET/runtime/` | the server code launchd runs, copied out of the checkout |
+| `~/Library/Application Support/AnteikuNET/credentials.json` | the dashboard's sign-in for service control: a salted scrypt hash, mode 600 (ANT#9) |
+| `~/Library/LaunchAgents/com.anteikunet.intranet.plist` | the job (agent scope) |
+| `~/Library/Logs/AnteikuNET/server.{out,err}.log` | start-up lines and errors (no per-request log) |
+
+No worktree is load-bearing: deleting or switching any checkout leaves the live site alone.
+
+## Why updates never serve a half-written build (AC-4, SC-2)
+
+A deploy copies the build into `releases/.incoming-<id>`, renames it to `releases/<id>`, then
+renames a fresh symlink over `current`; `rename(2)` replaces it in one step. The server resolves
+`current` once per request, so each request reads either the old release or the new one, and the
+switch needs no restart, so the site is never down during an update.
+
+`pnpm intranet rollback [<release-id>]` makes the same switch back to an earlier release. Use it
+rather than a hand-typed `ln`/`mv`: macOS's `mv` follows a target symlink to a directory, so
+`mv -f current.tmp current` would move the new link into the live release instead of replacing it.
+
+Content-hashed bundles and `/static/` files that miss in the live release are served from the
+other kept releases, newest first, so a page loaded just before a deploy can still load its
+bundles. Each deploy keeps at least the previous release on disk (`--keep`, minimum 2).
+
+## Port 80 without root (AS-2, confirmed)
+
+macOS 10.14 and later let a non-root process bind ports below 1024 on all interfaces. On the
+Mac Studio (macOS 27.0), a Node process running as the owner (uid 501) bound `0.0.0.0:80` and
+answered on the LAN address, so the server never runs as root, in either scope below.
+
+## Scopes: agent (default) and daemon
+
+launchd keeps the job alive in both scopes (`KeepAlive`, `RunAtLoad`). `ThrottleInterval` is 2s,
+so a crashed server is back within the 10 s that AC-3 allows.
+
+- **agent** (`--scope agent`, the default): a LaunchAgent in `gui/<uid>`. It needs no elevation,
+  and it starts when the owner logs in and stops when they log out.
+- **daemon** (`--scope daemon`): a LaunchDaemon in the `system` domain that still runs as the
+  owner (`UserName`), so it starts at boot with nobody logged in (AC-2). `install --scope daemon`
+  never elevates. It stages the plist under `launchd/` in the deploy directory and prints the exact
+  lines to run, including removing the agent so the two never compete for port 80. `uninstall
+  --scope daemon` prints the matching removal lines.
+
+With FileVault on, a cold boot waits at the unlock screen until someone enters a password, and
+no job of either scope runs before that. A restart through `sudo fdesetup authrestart` or an
+unattended macOS update unlocks the disk without a login, and then only the daemon serves.
+
+## Service control (ANT#9)
+
+The server also answers a small JSON API under `/api/` that starts, stops and restarts the LAN
+services on a fixed list, for the signed-in owner only. `docs/Features/ServiceControl.md` has the
+behaviour and the security model. Three things matter for running it:
+
+- **Set a sign-in first.** Until `pnpm intranet set-password --user <name>` has written
+  `credentials.json`, every control action is refused and the page says why. The server reads
+  the file on each request when it changes, so no restart is needed.
+- **New server code needs a restart of the job.** The daemon runs the copy in `runtime/`. After
+  `install --scope daemon` refreshes that copy, it prints only
+  `sudo launchctl kickstart -k system/com.anteikunet.intranet` when the installed plist is
+  already the right one, rather than the full reinstall.
+- **Control works only while the owner is logged in.** The services are per-user launchd agents
+  in `gui/<uid>`, which exists only during the owner's login session. The page says so when it
+  cannot reach that session. There is no helper daemon (ANT#9 OQ-4).
+
+## Firewall
+
+The macOS application firewall was off when this was installed, so nothing blocks port 80. If
+it is turned on, allow incoming connections for the Node binary named first in the plist's `ProgramArguments`
+(System Settings > Network > Firewall > Options).
+
+## Tests
+
+The tests live in `src/__tests__/intranet/`, inside the tree `tsconfig.json`'s `include` and Jest
+already cover, so this change edits only the top of `tsconfig.json` (`files` and
+`allowImportingTsExtensions`) and stays clear of the lines ANT#1 changes. `.mts` files use
+`jest-preprocess-mts.cjs`, which leaves coverage instrumentation to Jest because babel-jest skips
+that extension.

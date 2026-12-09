@@ -346,6 +346,17 @@
           "static/**"
         ]
       },
+      "security": {
+        "persona": "feitan",
+        "tier": "deep",
+        "budget": 2,
+        "paths": [
+          "ops/**",
+          ".github/workflows/**",
+          "package.json",
+          "pnpm-lock.yaml"
+        ]
+      },
       "architecture": {
         "persona": "chrollo",
         "tier": "deep",

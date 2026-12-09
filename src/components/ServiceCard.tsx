@@ -1,6 +1,18 @@
 import * as React from "react"
+import { ACTION_LABEL, AgentState, CONTROL_ACTIONS, ControlAction } from "../lib/control"
 import { displayAddress, HOST_TOKEN, isImageIcon, portLabel, Service } from "../lib/services"
 import StatusPill, { CardStatus } from "./StatusPill"
+
+/** Start, Stop and Restart for a card the owner may control (ANT#9); absent when signed out. */
+export interface CardControls {
+  /** launchd's view of the service, or null when unknown. */
+  state: AgentState | null
+  pending: ControlAction | null
+  message: string
+  onAction(action: ControlAction): void
+}
+
+const PENDING_LABEL: Record<ControlAction, string> = { start: "Starting…", stop: "Stopping…", restart: "Restarting…" }
 
 export interface ServiceCardProps {
   service: Service
@@ -11,6 +23,7 @@ export interface ServiceCardProps {
   href: string | null
   status: CardStatus
   index: number
+  controls?: CardControls
 }
 
 /**
@@ -18,7 +31,7 @@ export interface ServiceCardProps {
  * stretched over the whole card, so selecting anywhere opens the service.
  * An inactive entry (not served yet) is listed with no link.
  */
-const ServiceCard: React.FC<ServiceCardProps> = ({ service, href, status, index }) => {
+const ServiceCard: React.FC<ServiceCardProps> = ({ service, href, status, index, controls }) => {
   const address = service.active ? (href ?? service.address) : service.address
   // Before the host is known (server HTML, or no JavaScript) the raw {host} token is never shown.
   // An inactive entry with no address shows its port label alone; the pill says it is not served.
@@ -56,6 +69,35 @@ const ServiceCard: React.FC<ServiceCardProps> = ({ service, href, status, index 
       <div className="card__status">
         <StatusPill status={shownStatus} />
       </div>
+      {controls && service.active ? (
+        <div className="card__controls" role="group" aria-label={`Control ${service.name}`}>
+          {CONTROL_ACTIONS.map(action => {
+            // aria-disabled rather than disabled: the button keeps focus while its action runs
+            // and after it settles, so a keyboard user is never dropped back to the page.
+            const unavailable =
+              controls.pending !== null ||
+              (action === "start" && controls.state === "running") ||
+              (action === "stop" && controls.state === "stopped")
+            return (
+              <button
+                key={action}
+                type="button"
+                className="card__control"
+                aria-label={`${ACTION_LABEL[action]} ${service.name}`}
+                aria-disabled={unavailable || undefined}
+                onClick={() => {
+                  if (!unavailable) controls.onAction(action)
+                }}
+              >
+                {ACTION_LABEL[action]}
+              </button>
+            )
+          })}
+          <span className="card__control-message" role="status">
+            {controls.pending ? PENDING_LABEL[controls.pending] : controls.message}
+          </span>
+        </div>
+      ) : null}
     </li>
   )
 }

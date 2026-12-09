@@ -70,6 +70,14 @@
           ],
           "why": "Serves the PRODUCTION build on port 9000, so it requires a prior `build` exactly as every other `run` row in this pack does. Runs the lane's installed Gatsby CLI by path (pnpm nodeLinker: hoisted keeps it at node_modules/gatsby), because nen does not put node_modules/.bin on PATH and a --eval wrapper leaks into gatsby-worker children (hatsu:okiro, 2026-12-07)."
         },
+        "deploy": {
+          "exe": "node",
+          "argv": [
+            "ops/intranet/anteikunet.mts",
+            "deploy"
+          ],
+          "why": "ANT#2: build this checkout and land its public/ in the always-on intranet service's deploy directory (~/Library/Application Support/AnteikuNET), switching the live release atomically with no restart. The target supplies the checkout path. Installing or removing the launchd job is a separate, owner-run step (pnpm intranet install|uninstall), never a deploy. Needs Node >=22.18.0 (unflagged type stripping for .mts and import.meta.dirname), above toolchain.node's >=18.0.0 floor, which stays the site build's; the Mac Studio runs Node 24 (ANT#2 Platforms)."
+        },
         "coverage": {
           "exe": "node",
           "argv": [
@@ -95,9 +103,19 @@
         "darwin",
         "linux",
         "win32"
+      ],
+      "deploy": [
+        "darwin"
       ]
     },
-    "targets": {},
+    "targets": {
+      "mac-studio-lan": {
+        "args": [
+          "."
+        ],
+        "why": "ANT#2: the Mac Studio's intranet home page, served by the launchd job com.anteikunet.intranet on port 80 of every interface (http://<LAN IP>/). '.' is the checkout nen runs in, so `nen shu deploy --repo <checkout> --target mac-studio-lan --run` lands that checkout's build."
+      }
+    },
     "kind": "product",
     "$kind": "one of: product | process | library",
     "toolchain": {
