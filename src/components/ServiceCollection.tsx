@@ -1,8 +1,11 @@
 import * as React from "react"
+import { ServiceControl, useServiceControl } from "../hooks/useServiceControl"
 import { useServiceStatus } from "../hooks/useServiceStatus"
+import type { ApiFetch } from "../lib/control"
 import { CHECK_INTERVAL_MS, FetchLike, Status } from "../lib/reachability"
 import { groupServices, resolveAddress, Service, ServiceGroup } from "../lib/services"
-import ServiceCard from "./ServiceCard"
+import ControlPanel from "./ControlPanel"
+import ServiceCard, { CardControls } from "./ServiceCard"
 
 export interface ServiceCollectionProps {
   services: Service[]
@@ -10,6 +13,8 @@ export interface ServiceCollectionProps {
   fetchImpl?: FetchLike
   /** The host {host} resolves to; defaults to the page's own host once mounted. */
   hostname?: string | null
+  /** The same-origin fetch for the control API (ANT#9); defaults to the browser's. */
+  apiFetch?: ApiFetch
 }
 
 export interface ServiceCollectionViewProps {
@@ -18,6 +23,20 @@ export interface ServiceCollectionViewProps {
   statuses: Record<string, Status>
   lastChecked: Date | null
   intervalMs: number
+  /** Service control (ANT#9); without it the collection is view-only. */
+  control?: ServiceControl
+}
+
+function controlsFor(control: ServiceControl | undefined, service: Service): CardControls | undefined {
+  const status = control?.status
+  if (!control || !status?.signedIn || !status.available || !service.active) return undefined
+  if (!Object.prototype.hasOwnProperty.call(status.services, service.id)) return undefined
+  return {
+    state: status.services[service.id] ?? null,
+    pending: control.pending[service.id] ?? null,
+    message: control.messages[service.id] ?? "",
+    onAction: action => void control.act(service.id, action),
+  }
 }
 
 function usePageHostname(override: string | null | undefined): string | null {
@@ -39,6 +58,7 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
   statuses,
   lastChecked,
   intervalMs,
+  control,
 }) => {
   const services = groups.flatMap(g => g.services)
   if (services.length === 0) {
@@ -66,6 +86,15 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
       <noscript>
         <p className="footnote">Links and live status need JavaScript in this browser.</p>
       </noscript>
+      {control ? (
+        <ControlPanel
+          status={control.status}
+          signingIn={control.signingIn}
+          signInError={control.signInError}
+          onSignIn={control.signIn}
+          onSignOut={control.signOut}
+        />
+      ) : null}
       {groups.map(group => (
         <section className="group" key={group.id} aria-labelledby={group.id}>
           <h2 className={group.name ? "group__title" : "visually-hidden"} id={group.id}>
@@ -79,6 +108,7 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
                 href={hrefs[service.id] ?? null}
                 status={service.active ? (statuses[service.id] ?? "checking") : "inactive"}
                 index={index++}
+                controls={controlsFor(control, service)}
               />
             ))}
           </ul>
@@ -99,7 +129,7 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
 }
 
 /** The stateful wrapper: resolves {host}, polls reachability, and hands plain values to the view. */
-const ServiceCollection: React.FC<ServiceCollectionProps> = ({ services, intervalMs, fetchImpl, hostname }) => {
+const ServiceCollection: React.FC<ServiceCollectionProps> = ({ services, intervalMs, fetchImpl, hostname, apiFetch }) => {
   const host = usePageHostname(hostname)
   const hrefs = React.useMemo(
     () =>
@@ -109,8 +139,18 @@ const ServiceCollection: React.FC<ServiceCollectionProps> = ({ services, interva
   // Only active entries are status-checked; an inactive one is never fetched.
   const active = React.useMemo(() => services.filter(s => s.active), [services])
   const targets = React.useMemo(() => active.map(s => ({ id: s.id, url: hrefs[s.id] })), [active, hrefs])
-  const { statuses, lastChecked } = useServiceStatus(targets, { intervalMs, fetchImpl })
+  const { statuses, lastChecked, recheck } = useServiceStatus(targets, { intervalMs, fetchImpl })
   const groups = React.useMemo(() => groupServices(services), [services])
+  // After an action, re-check reachability at once and again shortly after, as a service
+  // takes a few seconds to bind its port (SC-1 bounds the wait at 30 seconds either way).
+  const followUps = React.useRef<ReturnType<typeof setTimeout>[]>([])
+  React.useEffect(() => () => followUps.current.forEach(clearTimeout), [])
+  const onSettled = React.useCallback(() => {
+    recheck()
+    followUps.current.forEach(clearTimeout)
+    followUps.current = [setTimeout(recheck, 4000), setTimeout(recheck, 10000)]
+  }, [recheck])
+  const control = useServiceControl({ fetchImpl: apiFetch, intervalMs: intervalMs ?? CHECK_INTERVAL_MS, onSettled })
 
   return (
     <ServiceCollectionView
@@ -119,6 +159,7 @@ const ServiceCollection: React.FC<ServiceCollectionProps> = ({ services, interva
       statuses={statuses}
       lastChecked={lastChecked}
       intervalMs={intervalMs ?? CHECK_INTERVAL_MS}
+      control={control}
     />
   )
 }

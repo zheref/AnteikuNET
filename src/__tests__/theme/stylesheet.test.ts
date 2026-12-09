@@ -71,9 +71,9 @@ describe("reduced transparency and more contrast (AC-5)", () => {
   })
 
   test("hover and focus keep the opaque boundary instead of restoring the glass rim", () => {
-    expect(block).toMatch(/\.card,\s*\.card:hover,\s*\.card:focus-within,\s*\.notice,\s*\.summary\s*{/)
+    expect(block).toMatch(/\.card,\s*\.card:hover,\s*\.card:focus-within,\s*\.notice,\s*\.summary,\s*\.control\s*{/)
     expect(mediaBlock("(prefers-contrast: more)")).toMatch(
-      /\.card,\s*\.card:hover,\s*\.card:focus-within,\s*\.notice,\s*\.summary\s*{\s*box-shadow: inset 0 0 0 2px var\(--text\);/,
+      /\.card,\s*\.card:hover,\s*\.card:focus-within,\s*\.notice,\s*\.summary,\s*\.control\s*{\s*box-shadow: inset 0 0 0 2px var\(--text\);/,
     )
   })
 
@@ -120,7 +120,10 @@ describe("the port label (SC-1)", () => {
 describe("an inactive card does not read as a target", () => {
   test("hover lift and press scale are scoped away from it, with no added specificity", () => {
     expect(css).toMatch(/\.card:hover:where\(:not\(\[data-status="inactive"\]\)\),\s*\.card:focus-within\s*{\s*transform: translateY/)
-    expect(css).toMatch(/\.card:active:where\(:not\(\[data-status="inactive"\]\)\)\s*{\s*transform: scale/)
+    // Pressing a control button (ANT#9) does not press the card either; :where keeps it at zero specificity.
+    expect(css).toMatch(
+      /\.card:active:where\(:not\(\[data-status="inactive"\]\):not\(:has\(\.card__controls:active\)\)\)\s*{\s*transform: scale/,
+    )
     expect(css).not.toMatch(/^\.card:hover,$/m)
     expect(css).not.toMatch(/^\.card:active {/m)
   })

@@ -3,7 +3,8 @@
  * always-on intranet site (ANT#2).
  */
 import { homedir, userInfo } from "node:os"
-import { resolve } from "node:path"
+import { join, resolve } from "node:path"
+import { CREDENTIALS_FILE, CredentialError, writeCredentials } from "./auth.mts"
 import { DEFAULT_HOST, DEFAULT_KEEP, DEFAULT_LABEL, DEFAULT_PORT, defaultBase, defaultLogs, layoutFor } from "./layout.mts"
 import { deploy as runDeploy, rollback as runRollback } from "./deploy.mts"
 import type { DeployOptions, DeployResult } from "./deploy.mts"
@@ -30,6 +31,12 @@ export const USAGE = `usage: pnpm intranet <command> [options]
       directory and logs.
   status
       The job in both scopes, the live release and an HTTP probe of 127.0.0.1.
+  set-password --user <name> [--password-stdin]
+      Set the dashboard's own sign-in for service control (ANT#9). Prompts twice
+      for the password with no echo (or reads one line from stdin), refuses one
+      shorter than 12 characters or a placeholder, and stores only a salted
+      scrypt hash in <base>/credentials.json, mode 600. The running server picks
+      it up on the next request; nothing restarts.
 
   common: --base <dir> (default ~/Library/Application Support/AnteikuNET)
           --logs <dir> (default ~/Library/Logs/AnteikuNET)  --label <label> (default ${DEFAULT_LABEL})
@@ -38,7 +45,7 @@ export const USAGE = `usage: pnpm intranet <command> [options]
 export class UsageError extends Error {}
 
 export interface Parsed {
-  command: "deploy" | "rollback" | "install" | "uninstall" | "status" | "help"
+  command: "deploy" | "rollback" | "install" | "uninstall" | "status" | "set-password" | "help"
   source: string | null
   release: string | null
   build: boolean
@@ -50,15 +57,18 @@ export interface Parsed {
   base: string | null
   logs: string | null
   label: string
+  user: string | null
+  passwordStdin: boolean
 }
 
-const VALUE_FLAGS = new Set(["--keep", "--scope", "--port", "--host", "--base", "--logs", "--label", "--source"])
+const VALUE_FLAGS = new Set(["--keep", "--scope", "--port", "--host", "--base", "--logs", "--label", "--source", "--user"])
 const ALLOWED: Record<Parsed["command"], readonly string[]> = {
   deploy: ["--no-build", "--keep", "--base", "--logs", "--label"],
   rollback: ["--base", "--logs"],
   install: ["--source", "--scope", "--port", "--host", "--keep", "--base", "--logs", "--label"],
   uninstall: ["--scope", "--purge", "--port", "--base", "--logs", "--label"],
   status: ["--port", "--base", "--logs", "--label"],
+  "set-password": ["--user", "--password-stdin", "--base"],
   help: [],
 }
 
@@ -83,6 +93,8 @@ export function parseArgs(argv: readonly string[]): Parsed {
     base: null,
     logs: null,
     label: DEFAULT_LABEL,
+    user: null,
+    passwordStdin: false,
   }
   if (command === undefined || command === "help" || command === "--help" || command === "-h") return parsed
   if (!(command in ALLOWED) || command === "help") throw new UsageError(`unknown command '${command}'`)
@@ -97,6 +109,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
     if (!ALLOWED[parsed.command].includes(arg)) throw new UsageError(`${command}: unknown option '${arg}'`)
     if (arg === "--no-build") parsed.build = false
     else if (arg === "--purge") parsed.purge = true
+    else if (arg === "--password-stdin") parsed.passwordStdin = true
     else if (VALUE_FLAGS.has(arg)) {
       const value = rest[++i]
       if (value === undefined || value.startsWith("--")) throw new UsageError(`${arg} needs a value`)
@@ -107,6 +120,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
       else if (arg === "--logs") parsed.logs = value
       else if (arg === "--label") parsed.label = value
       else if (arg === "--source") parsed.source = value
+      else if (arg === "--user") parsed.user = value
       else if (arg === "--scope") {
         if (value !== "agent" && value !== "daemon") throw new UsageError(`--scope: expected agent or daemon, got '${value}'`)
         parsed.scope = value
@@ -122,6 +136,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
   } else if (positional.length > 0) {
     throw new UsageError(`${command}: unexpected argument '${positional[0]}'`)
   }
+  if (parsed.command === "set-password" && !parsed.user) throw new UsageError("set-password: --user <name> is required")
   return parsed
 }
 
@@ -138,6 +153,95 @@ export interface Deps {
   uninstall?: (ctx: ServiceContext, options: { purge?: boolean }) => Promise<UninstallResult>
   status?: (ctx: ServiceContext) => Promise<Status>
   rollback?: typeof runRollback
+  /** Prompt for a secret with no echo; the default reads the terminal. */
+  readSecret?: (prompt: string) => Promise<string>
+  /** All of stdin, for --password-stdin. */
+  readStdin?: () => Promise<string>
+}
+
+export interface SecretInput {
+  isTTY?: boolean
+  setRawMode?(mode: boolean): unknown
+  setEncoding(encoding: BufferEncoding): unknown
+  on(event: "data", listener: (chunk: string) => void): unknown
+  off(event: "data", listener: (chunk: string) => void): unknown
+  resume(): unknown
+  pause(): unknown
+}
+
+/** Read one line from a terminal without echoing it. Ctrl-C cancels. */
+export function promptHidden(
+  prompt: string,
+  io: { input: SecretInput; output: { write(text: string): unknown } } = { input: process.stdin, output: process.stdout },
+): Promise<string> {
+  const { input, output } = io
+  if (!input.isTTY || !input.setRawMode) {
+    return Promise.reject(new UsageError("no terminal to prompt on; pipe the password in with --password-stdin"))
+  }
+  return new Promise((resolvePrompt, rejectPrompt) => {
+    let value = ""
+    const finish = (error: Error | null) => {
+      input.off("data", onData)
+      input.setRawMode?.(false)
+      input.pause()
+      output.write("\n")
+      if (error) rejectPrompt(error)
+      else resolvePrompt(value)
+    }
+    const onData = (chunk: string) => {
+      for (const ch of chunk) {
+        if (ch === "\r" || ch === "\n" || ch === "\u0004") return finish(null)
+        if (ch === "\u0003") return finish(new Error("cancelled"))
+        if (ch === "\u007f" || ch === "\b") value = value.slice(0, -1)
+        else value += ch
+      }
+    }
+    output.write(prompt)
+    input.setRawMode?.(true)
+    input.setEncoding("utf8")
+    input.on("data", onData)
+    input.resume()
+  })
+}
+
+export function readAll(input: NodeJS.ReadableStream = process.stdin): Promise<string> {
+  return new Promise((resolveRead, rejectRead) => {
+    let text = ""
+    input.setEncoding("utf8")
+    input.on("data", (chunk: string) => (text += chunk))
+    input.once("end", () => resolveRead(text))
+    input.once("error", rejectRead)
+  })
+}
+
+async function setPassword(parsed: Parsed, deps: Deps, path: string, out: (line: string) => void): Promise<number> {
+  let password: string
+  if (parsed.passwordStdin) {
+    password = (await (deps.readStdin ?? readAll)()).replace(/\r?\n$/, "")
+    if (/[\r\n]/.test(password)) {
+      out("error: --password-stdin takes exactly one line")
+      return 2
+    }
+  } else {
+    const ask = deps.readSecret ?? ((prompt: string) => promptHidden(prompt))
+    password = await ask("New dashboard password: ")
+    const again = await ask("Type it again: ")
+    if (again !== password) {
+      out("error: the two passwords differ; nothing was changed")
+      return 1
+    }
+  }
+  try {
+    await writeCredentials(path, parsed.user as string, password)
+  } catch (error) {
+    if (error instanceof CredentialError) {
+      out(`error: ${error.message}; nothing was changed`)
+      return 1
+    }
+    throw error
+  }
+  out(`saved the dashboard sign-in for ${parsed.user} to ${path} (mode 600; only a salted hash is stored)`)
+  return 0
 }
 
 function printOwnerCommands(out: (line: string) => void, commands: string[] | null): void {
@@ -184,6 +288,7 @@ export async function main(argv: readonly string[], deps: Deps): Promise<number>
     log: out,
   }
   try {
+    if (parsed.command === "set-password") return await setPassword(parsed, deps, join(layout.base, CREDENTIALS_FILE), out)
     if (parsed.command === "deploy" || (parsed.command === "install" && parsed.source)) {
       const result = await (deps.deploy ?? runDeploy)({
         source: resolve(cwd, parsed.source as string),

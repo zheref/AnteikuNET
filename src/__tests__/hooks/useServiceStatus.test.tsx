@@ -150,3 +150,24 @@ test("stops polling when unmounted", async () => {
   jest.advanceTimersByTime(120_000)
   expect(fetchImpl).toHaveBeenCalledTimes(1)
 })
+
+test("recheck checks every target at once, outside the interval (ANT#9 SC-1)", async () => {
+  let reachable = true
+  const fetchImpl = jest.fn(() => (reachable ? Promise.resolve() : Promise.reject(new Error())))
+  let recheck: () => void = () => {}
+  const Rechecker: React.FC = () => {
+    const status = useServiceStatus([{ id: "a", url: "http://svc/" }], { fetchImpl, intervalMs: 60_000 })
+    recheck = status.recheck
+    return <span data-testid="a">{status.statuses.a}</span>
+  }
+  const { unmount } = render(<Rechecker />)
+  await flush()
+  expect(screen.getByTestId("a")).toHaveTextContent("up")
+  reachable = false
+  await act(async () => recheck())
+  expect(screen.getByTestId("a")).toHaveTextContent("down")
+  unmount()
+  const calls = fetchImpl.mock.calls.length
+  recheck()
+  expect(fetchImpl.mock.calls.length).toBe(calls)
+})

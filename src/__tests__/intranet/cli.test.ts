@@ -1,7 +1,11 @@
 /** @jest-environment node */
+import { EventEmitter } from "node:events"
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { USAGE, main, parseArgs } from "../../../ops/intranet/cli.mts"
-import type { Deps } from "../../../ops/intranet/cli.mts"
+import { Readable } from "node:stream"
+import { USAGE, main, parseArgs, promptHidden, readAll } from "../../../ops/intranet/cli.mts"
+import type { Deps, SecretInput } from "../../../ops/intranet/cli.mts"
+import { removeDir, tempDir } from "./helpers"
 import type { DeployOptions } from "../../../ops/intranet/deploy.mts"
 import type { ServiceContext, Status } from "../../../ops/intranet/service.mts"
 
@@ -189,5 +193,99 @@ describe("main", () => {
     expect(await main(["status"], h.deps)).toBe(0)
     expect(typeof h.seen.ctx!.uid).toBe("number")
     expect(h.seen.ctx!.userName.length).toBeGreaterThan(0)
+  })
+})
+
+describe("set-password (ANT#9)", () => {
+  // Throwaway values made up for these tests; they are no one's password.
+  const PASSWORD = "test-only-river-lantern-42"
+  let base: string
+  beforeEach(() => {
+    base = tempDir()
+  })
+  afterEach(() => removeDir(base))
+
+  function run(argv: string[], extra: Partial<Deps> = {}) {
+    const lines: string[] = []
+    const deps: Deps = { runtimeSource: "/repo/ops/intranet", cwd: base, home: base, uid: 501, userName: "o", out: (l) => lines.push(l), ...extra }
+    return main(["set-password", "--base", base, ...argv], deps).then((code) => ({ code, lines }))
+  }
+
+  it("needs --user", () => {
+    expect(() => parseArgs(["set-password"])).toThrow("--user <name> is required")
+    expect(parseArgs(["set-password", "--user", "owner", "--password-stdin"])).toMatchObject({ user: "owner", passwordStdin: true })
+    expect(() => parseArgs(["set-password", "--user", "owner", "--port", "80"])).toThrow("unknown option '--port'")
+  })
+
+  it("prompts twice, stores only a hash at mode 600, and says where", async () => {
+    const asked: string[] = []
+    const { code, lines } = await run(["--user", "owner"], { readSecret: async (prompt) => (asked.push(prompt), PASSWORD) })
+    expect(code).toBe(0)
+    expect(asked).toEqual(["New dashboard password: ", "Type it again: "])
+    const path = join(base, "credentials.json")
+    expect(statSync(path).mode & 0o777).toBe(0o600)
+    expect(readFileSync(path, "utf8")).not.toContain(PASSWORD)
+    expect(lines.join("\n")).not.toContain(PASSWORD)
+    expect(lines).toEqual([`saved the dashboard sign-in for owner to ${path} (mode 600; only a salted hash is stored)`])
+  })
+
+  it("changes nothing when the two entries differ or the value is weak", async () => {
+    let n = 0
+    const differ = await run(["--user", "owner"], { readSecret: async () => (n++ ? "test-only-other-value-9" : PASSWORD) })
+    expect(differ).toEqual({ code: 1, lines: ["error: the two passwords differ; nothing was changed"] })
+    const weak = await run(["--user", "owner", "--password-stdin"], { readStdin: async () => "short\n" })
+    expect(weak).toEqual({ code: 1, lines: ["error: refused: the password is shorter than 12 characters; nothing was changed"] })
+    expect(existsSync(join(base, "credentials.json"))).toBe(false)
+  })
+
+  it("reads exactly one line from stdin with --password-stdin", async () => {
+    expect((await run(["--user", "owner", "--password-stdin"], { readStdin: async () => `${PASSWORD}\r\n` })).code).toBe(0)
+    const two = await run(["--user", "owner", "--password-stdin"], { readStdin: async () => `${PASSWORD}\nsecond\n` })
+    expect(two).toEqual({ code: 2, lines: ["error: --password-stdin takes exactly one line"] })
+  })
+
+  it("reports an unexpected write failure as an error", async () => {
+    writeFileSync(join(base, "blocker"), "")
+    const { code, lines } = await run(["--user", "owner", "--base", join(base, "blocker", "deeper")], { readStdin: async () => PASSWORD })
+    expect(code).toBe(1)
+    expect(lines[0]).toMatch(/^error: /)
+  })
+})
+
+describe("promptHidden", () => {
+  function fakeTty(isTTY = true) {
+    const emitter = new EventEmitter() as EventEmitter & SecretInput
+    const modes: boolean[] = []
+    Object.assign(emitter, {
+      isTTY,
+      setRawMode: (mode: boolean) => modes.push(mode),
+      setEncoding: () => emitter,
+      resume: () => emitter,
+      pause: () => emitter,
+    })
+    return { input: emitter, modes }
+  }
+
+  it("reads a line with no echo, honouring backspace, and restores the terminal", async () => {
+    const { input, modes } = fakeTty()
+    let shown = ""
+    const answer = promptHidden("Password: ", { input, output: { write: (t: string) => (shown += t) } })
+    input.emit("data", "abcx\u007f")
+    input.emit("data", "d\r")
+    expect(await answer).toBe("abcd")
+    expect(shown).toBe("Password: \n")
+    expect(modes).toEqual([true, false])
+  })
+
+  it("cancels on Ctrl-C and refuses without a terminal", async () => {
+    const { input } = fakeTty()
+    const answer = promptHidden("P: ", { input, output: { write: () => true } })
+    input.emit("data", "ab\u0003")
+    await expect(answer).rejects.toThrow("cancelled")
+    await expect(promptHidden("P: ", { input: fakeTty(false).input, output: { write: () => true } })).rejects.toThrow("--password-stdin")
+  })
+
+  it("readAll collects a stream", async () => {
+    expect(await readAll(Readable.from(["one\n", "two"]))).toBe("one\ntwo")
   })
 })

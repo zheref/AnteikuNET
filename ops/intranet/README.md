@@ -16,6 +16,7 @@ Run from any checkout of this repository that carries `ops/intranet/`, with Node
 | Deploy an already-built `public/` | `pnpm intranet deploy <checkout> --no-build` |
 | Roll back | `pnpm intranet rollback` (the release before the live one) or `pnpm intranet rollback <release-id>` |
 | Inspect | `pnpm intranet status` |
+| Set the dashboard's sign-in for service control (ANT#9) | `pnpm intranet set-password --user <name>` (prompts twice; `--password-stdin` reads one line) |
 | Remove (AC-6) | `pnpm intranet uninstall` (add `--purge` to delete the deploy directory and logs) |
 | Through nen | `nen shu deploy --repo <checkout> --target mac-studio-lan --run` |
 
@@ -23,7 +24,7 @@ Run from any checkout of this repository that carries `ops/intranet/`, with Node
 `node_modules`), copies its `public/` into a new release and switches the site to it. It never
 restarts the server and never needs a reinstall. Re-running `install` is safe (AC-5): it replaces
 the one job under the label `com.anteikunet.intranet` and refreshes the server code. Run `install`
-again after a change to `server.mts` or `serve.mts`, or after the Node install that launchd runs
+again after a change to any server module (`server.mts`, `serve.mts`, `api.mts`, `auth.mts`, `control.mts`), or after the Node install that launchd runs
 moves (for example, an nvm upgrade), because the plist records `process.execPath` at install time.
 
 ## Where things live
@@ -34,6 +35,7 @@ moves (for example, an nvm upgrade), because the plist records `process.execPath
 | `~/Library/Application Support/AnteikuNET/releases/<UTC time>-<commit>/` | one copy of a build per deploy, the last 5 kept (`--keep <n>`) |
 | `~/Library/Application Support/AnteikuNET/releases/<id>.json` | where that build came from (never served) |
 | `~/Library/Application Support/AnteikuNET/runtime/` | the server code launchd runs, copied out of the checkout |
+| `~/Library/Application Support/AnteikuNET/credentials.json` | the dashboard's sign-in for service control: a salted scrypt hash, mode 600 (ANT#9) |
 | `~/Library/LaunchAgents/com.anteikunet.intranet.plist` | the job (agent scope) |
 | `~/Library/Logs/AnteikuNET/server.{out,err}.log` | start-up lines and errors (no per-request log) |
 
@@ -76,6 +78,23 @@ so a crashed server is back within the 10 s that AC-3 allows.
 With FileVault on, a cold boot waits at the unlock screen until someone enters a password, and
 no job of either scope runs before that. A restart through `sudo fdesetup authrestart` or an
 unattended macOS update unlocks the disk without a login, and then only the daemon serves.
+
+## Service control (ANT#9)
+
+The server also answers a small JSON API under `/api/` that starts, stops and restarts the LAN
+services on a fixed list, for the signed-in owner only. `docs/Features/ServiceControl.md` has the
+behaviour and the security model. Three things matter for running it:
+
+- **Set a sign-in first.** Until `pnpm intranet set-password --user <name>` has written
+  `credentials.json`, every control action is refused and the page says why. The server reads
+  the file on each request when it changes, so no restart is needed.
+- **New server code needs a restart of the job.** The daemon runs the copy in `runtime/`. After
+  `install --scope daemon` refreshes that copy, it prints only
+  `sudo launchctl kickstart -k system/com.anteikunet.intranet` when the installed plist is
+  already the right one, rather than the full reinstall.
+- **Control works only while the owner is logged in.** The services are per-user launchd agents
+  in `gui/<uid>`, which exists only during the owner's login session. The page says so when it
+  cannot reach that session. There is no helper daemon (ANT#9 OQ-4).
 
 ## Firewall
 

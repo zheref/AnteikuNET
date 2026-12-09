@@ -182,6 +182,28 @@ describe("install --scope daemon", () => {
     const result = await install({ ...ctx, scope: "daemon", exec: fakeLaunchctl().exec })
     expect(result.ownerCommands![0]).toBe(`sudo launchctl bootout system/${LABEL}`)
   })
+
+  it("when only the server code moved, asks for one restart of the loaded daemon (ANT#9)", async () => {
+    await deployed()
+    const fake = fakeLaunchctl()
+    const first = await install({ ...ctx, scope: "daemon", exec: fake.exec })
+    // The owner ran the lines: the staged plist is installed and the job is loaded.
+    writeTree(ctx.daemonDir!, { [`${LABEL}.plist`]: readFileSync(first.plist, "utf8") })
+    fake.loaded.add(`system/${LABEL}`)
+    const runtimeFile = join(ctx.layout.runtime, "control.mts")
+    expect(existsSync(runtimeFile)).toBe(true)
+    writeTree(ctx.layout.runtime, { "control.mts": "// an older copy" })
+    const again = await install({ ...ctx, scope: "daemon", exec: fake.exec })
+    expect(again.ownerCommands).toEqual([`sudo launchctl kickstart -k system/${LABEL}`])
+    expect(again.changed).toBe(true)
+    const unchanged = await install({ ...ctx, scope: "daemon", exec: fake.exec })
+    expect(unchanged.ownerCommands).toBeNull()
+    expect(unchanged.changed).toBe(false)
+  })
+
+  it("copies every server module the runtime imports", () => {
+    expect([...RUNTIME_FILES].sort()).toEqual(["api.mts", "auth.mts", "control.mts", "serve.mts", "server.mts"])
+  })
 })
 
 describe("uninstall (AC-6)", () => {

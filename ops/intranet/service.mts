@@ -46,7 +46,7 @@ export const httpProbe: Probe = (url) =>
   })
 
 /** The files launchd runs, copied out of the checkout so no worktree is load-bearing. */
-export const RUNTIME_FILES = ["server.mts", "serve.mts"] as const
+export const RUNTIME_FILES = ["server.mts", "serve.mts", "api.mts", "auth.mts", "control.mts"] as const
 
 export interface ServiceContext {
   layout: Layout
@@ -59,7 +59,7 @@ export interface ServiceContext {
   node: string
   host: string
   port: number
-  /** Directory holding server.mts and serve.mts in the checkout running the CLI. */
+  /** Directory holding RUNTIME_FILES in the checkout running the CLI. */
   runtimeSource: string
   /** /Library/LaunchDaemons unless a test points elsewhere. */
   daemonDir?: string
@@ -182,6 +182,17 @@ export async function install(ctx: ServiceContext): Promise<InstallResult> {
       `launchctl bootout ${serviceTarget(other, ctx.uid, ctx.label)}`,
       `rm -f ${shellQuote(pathOf(ctx, other))}`,
     )
+  }
+  const current = existsSync(installed) ? await readFile(installed, "utf8").catch(() => null) : null
+  if (current === plist && (await isLoaded(ctx, "daemon"))) {
+    // The installed job is already this one: only the server code moved, so a restart loads it.
+    if (runtimeChanged) commands.push(`sudo launchctl kickstart -k ${target}`)
+    return {
+      scope: "daemon",
+      plist: staged,
+      changed: stagedChanged || runtimeChanged,
+      ownerCommands: commands.length ? commands : null,
+    }
   }
   if (existsSync(installed)) commands.push(`sudo launchctl bootout ${target}`)
   commands.push(

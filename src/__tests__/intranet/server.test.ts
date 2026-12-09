@@ -196,11 +196,12 @@ describe("helpers", () => {
   })
 
   it("parses serve arguments and refuses bad ones", () => {
-    expect(parseServeArgs(["--root", "/x"])).toEqual({ root: "/x", host: "0.0.0.0", port: 80 })
-    expect(parseServeArgs(["--root", "/x", "--host", "127.0.0.1", "--port", "8080"])).toEqual({
+    expect(parseServeArgs(["--root", "/x"])).toEqual({ root: "/x", host: "0.0.0.0", port: 80, credentials: null })
+    expect(parseServeArgs(["--root", "/x", "--host", "127.0.0.1", "--port", "8080", "--credentials", "/c.json"])).toEqual({
       root: "/x",
       host: "127.0.0.1",
       port: 8080,
+      credentials: "/c.json",
     })
     expect(() => parseServeArgs([])).toThrow("--root is required")
     expect(() => parseServeArgs(["--root"])).toThrow("needs a value")

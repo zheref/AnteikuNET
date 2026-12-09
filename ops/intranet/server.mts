@@ -9,12 +9,20 @@
  * request, so a deploy that swaps the symlink takes effect on the next request
  * with no restart, and a request in flight keeps reading the release it
  * started on (AC-4, SC-2).
+ *
+ * Paths under /api/ go to the service-control API (ANT#9, api.mts) when one is
+ * configured; runServe always configures it, so the live server answers them.
  */
 import { createReadStream } from "node:fs"
 import { readdir, realpath, stat } from "node:fs/promises"
 import { createServer } from "node:http"
+import { homedir } from "node:os"
 import type { IncomingMessage, Server, ServerResponse } from "node:http"
 import { basename, dirname, extname, join, resolve, sep } from "node:path"
+import { createApi } from "./api.mts"
+import type { ApiHandler } from "./api.mts"
+import { CREDENTIALS_FILE, Credentials } from "./auth.mts"
+import { createController } from "./control.mts"
 
 export const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -176,6 +184,8 @@ function plain(res: ServerResponse, status: number, body: string, extra: Record<
 export interface HandlerOptions {
   root: string
   log?: (line: string) => void
+  /** Answers every path under /api/; without one those paths are static like any other. */
+  api?: ApiHandler
 }
 
 export function createHandler(options: HandlerOptions) {
@@ -183,6 +193,18 @@ export function createHandler(options: HandlerOptions) {
   return async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     try {
       const method = req.method ?? "GET"
+      if (options.api) {
+        let apiPath: string | null = null
+        try {
+          apiPath = new URL(req.url ?? "/", "http://intranet.invalid").pathname
+        } catch {
+          apiPath = null
+        }
+        if (apiPath !== null && (apiPath === "/api" || apiPath.startsWith("/api/"))) {
+          await options.api(req, res, apiPath)
+          return
+        }
+      }
       if (method !== "GET" && method !== "HEAD") {
         plain(res, 405, "Method Not Allowed\n", { Allow: "GET, HEAD" })
         return
@@ -263,19 +285,22 @@ export interface ServeOptions {
   root: string
   host: string
   port: number
+  /** The dashboard's credential file; defaults to credentials.json beside --root (the deploy directory). */
+  credentials: string | null
 }
 
 export function parseServeArgs(argv: readonly string[]): ServeOptions {
-  const options: ServeOptions = { root: "", host: "0.0.0.0", port: 80 }
+  const options: ServeOptions = { root: "", host: "0.0.0.0", port: 80, credentials: null }
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i]
     const value = argv[i + 1]
-    if (flag !== "--root" && flag !== "--host" && flag !== "--port") {
+    if (flag !== "--root" && flag !== "--host" && flag !== "--port" && flag !== "--credentials") {
       throw new Error(`serve: unknown argument '${flag}'`)
     }
     if (value === undefined || value.startsWith("--")) throw new Error(`serve: ${flag} needs a value`)
     i++
     if (flag === "--root") options.root = value
+    else if (flag === "--credentials") options.credentials = value
     else if (flag === "--host") options.host = value
     else {
       const port = Number(value)
@@ -305,14 +330,22 @@ export interface Process {
 /** The service entry: parse argv, bind, and close cleanly when launchd stops the job. */
 export async function runServe(
   argv: readonly string[],
-  deps: { proc?: Process; log?: (line: string) => void } = {},
+  deps: { proc?: Process; log?: (line: string) => void; uid?: number; home?: string } = {},
 ): Promise<Server> {
   const log = deps.log ?? ((line: string) => console.log(`${new Date().toISOString()} ${line}`))
   const options = parseServeArgs(argv)
   const root = resolve(options.root)
-  const server = createStaticServer({ root, log })
+  const uid = deps.uid ?? process.getuid?.() ?? 0
+  const credentials = new Credentials(options.credentials ? resolve(options.credentials) : join(dirname(root), CREDENTIALS_FILE), {
+    uid,
+    log,
+  })
+  const api = createApi({ credentials, controller: createController({ uid, home: deps.home ?? homedir() }), log })
+  const server = createStaticServer({ root, log, api })
   await listen(server, options.host, options.port)
   log(`serving ${root} on http://${options.host}:${options.port}/`)
+  // AC-6: say at start whether control can work, and why not, without any value.
+  await credentials.current()
   const stop = () => {
     log("stopping")
     server.close()
