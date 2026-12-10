@@ -2,11 +2,14 @@
 module.exports = {
   watchman: false,
   testEnvironment: "jsdom",
-  transform: { "^.+\\.[jt]sx?$": "<rootDir>/jest-preprocess.cjs" },
+  moduleFileExtensions: ["js", "mjs", "cjs", "jsx", "ts", "tsx", "mts", "json", "node"],
+  transform: { "^.+\\.[jt]sx?$": "<rootDir>/jest-preprocess.cjs", "^.+\\.mts$": "<rootDir>/jest-preprocess-mts.cjs" },
   moduleNameMapper: { "\\.(css|less|sass|scss)$": "identity-obj-proxy", "\\.(jpg|jpeg|png|gif|svg)$": "<rootDir>/__mocks__/file.cjs" },
-  testPathIgnorePatterns: ["node_modules", "\\.cache", "public"],
+  testPathIgnorePatterns: ["node_modules", "\\.cache", "public", "<rootDir>/src/__tests__/intranet/helpers.ts"],
   transformIgnorePatterns: ["node_modules/(?!(gatsby)/)"],
   globals: { __PATH_PREFIX__: "" },
   setupFilesAfterEnv: ["<rootDir>/setup-test-env.cjs"],
-  collectCoverageFrom: ["src/**/*.{ts,tsx}", "!src/**/__tests__/**"],
+  // ops/intranet/{anteikunet,serve}.mts are one-line process entries (top-level await, import.meta),
+  // exercised end to end by the server test's child process rather than in-band.
+  collectCoverageFrom: ["src/**/*.{ts,tsx}", "!src/**/__tests__/**", "ops/**/*.mts", "!ops/intranet/anteikunet.mts", "!ops/intranet/serve.mts"],
 };
