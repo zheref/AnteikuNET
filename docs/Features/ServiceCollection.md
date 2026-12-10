@@ -13,7 +13,7 @@ from the visitor's own browser, whether each one answers. Source: ANT#1
   happens (server HTML, or no JavaScript) the card shows no link and the token is never shown.
 - A service that binds only one interface uses a literal address instead of `{host}` (Explore
   Almighty is linked at `192.168.1.81`).
-- Every card states its port in words ("Port 4777"), read from the address (80/443 when it names
+- Every card states its port in words ("Port 4778"), read from the address (80/443 when it names
   none) or from the entry's own `port` when it has no address; an entry with neither shows
   "No web port". A stated `port` must match the address.
 - An entry with `"active": false` is a catalog product not served on the intranet yet: it is

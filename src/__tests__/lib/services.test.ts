@@ -34,7 +34,7 @@ describe("parseServices", () => {
     expect(services.some(s => /^Example /.test(s.name))).toBe(false)
     expect(byName["AnteikuNET"]).toMatchObject({ active: true, address: "http://{host}/" })
     // watchman binds one LAN address only, so its entry names that address rather than {host}.
-    expect(byName["Explore Almighty"]).toMatchObject({ active: true, address: "http://192.168.1.81:4777/" })
+    expect(byName["Explore Almighty"]).toMatchObject({ active: true, address: "https://192.168.1.81:4778/" })
     expect(byName["GymKai"]).toMatchObject({ active: true, address: "http://{host}:3048/" })
     expect(byName["GymKai (Expo Go)"]).toMatchObject({ active: true, address: "http://{host}:8082/" })
     expect(byName["Filo"]).toMatchObject({ active: true, address: "http://{host}:3070/" })
@@ -51,7 +51,7 @@ describe("parseServices", () => {
     const ports = Object.fromEntries(parseServices(servicesData).map(s => [s.name, s.port]))
     expect(ports).toEqual({
       AnteikuNET: 80,
-      "Explore Almighty": 4777,
+      "Explore Almighty": 4778,
       GymKai: 3048,
       "GymKai (Expo Go)": 8082,
       Filo: 3070,
