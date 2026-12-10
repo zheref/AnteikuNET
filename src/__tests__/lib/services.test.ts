@@ -1,0 +1,168 @@
+import servicesData from "../../data/services.json"
+import {
+  displayAddress,
+  groupServices,
+  isImageIcon,
+  parseServices,
+  resolveAddress,
+  slugify,
+} from "../../lib/services"
+
+const entry = (over: Record<string, unknown> = {}) => ({
+  name: "Plex",
+  icon: "🎬",
+  address: "http://{host}:32400/web",
+  description: "Media server",
+  ...over,
+})
+
+describe("parseServices", () => {
+  test("the repository data file parses (AC-6: the build reads it)", () => {
+    const services = parseServices(servicesData)
+    expect(services.length).toBeGreaterThan(0)
+    for (const s of services) {
+      expect(s.name).not.toBe("")
+      expect(s.address).toMatch(/^https?:\/\//)
+    }
+  })
+
+  test("returns typed entries in file order with trimmed fields and stable ids", () => {
+    const services = parseServices({
+      services: [entry({ name: "  Plex  ", group: " Media " }), entry({ name: "Home Assistant", group: undefined })],
+    })
+    expect(services.map(s => s.id)).toEqual(["plex", "home-assistant"])
+    expect(services[0]).toEqual({
+      id: "plex",
+      name: "Plex",
+      icon: "🎬",
+      address: "http://{host}:32400/web",
+      description: "Media server",
+      group: "Media",
+    })
+    expect(services[1]).not.toHaveProperty("group")
+  })
+
+  test("a new entry becomes a new service with no code change (AC-6)", () => {
+    const before = parseServices({ services: [entry()] })
+    const after = parseServices({ services: [entry(), entry({ name: "Grafana", address: "http://{host}:3000" })] })
+    expect(after).toHaveLength(before.length + 1)
+    expect(after[1].name).toBe("Grafana")
+  })
+
+  test("de-duplicates ids for repeated or unsluggable names", () => {
+    const services = parseServices({ services: [entry(), entry(), entry({ name: "☕" }), entry({ name: "☕" })] })
+    expect(services.map(s => s.id)).toEqual(["plex", "plex-2", "service-3", "service-4"])
+  })
+
+  test.each([
+    [null, /"services" array/],
+    [{ services: "x" }, /"services" array/],
+    [{ services: [42] }, /services\[0\] must be an object/],
+    [{ services: [entry({ name: "" })] }, /services\[0\]\.name/],
+    [{ services: [entry({ icon: 3 })] }, /services\[0\]\.icon/],
+    [{ services: [entry({ description: "  " })] }, /services\[0\]\.description/],
+    [{ services: [entry({ group: "" })] }, /services\[0\]\.group/],
+    [{ services: [entry({ address: "ftp://x" })] }, /must start with http/],
+    [{ services: [entry({ address: "http://" })] }, /is not a valid URL/],
+    [{ services: [entry({ address: "http://{host}:abc/" })] }, /is not a valid URL/],
+    [{ services: [entry({ address: "http://{host}:3000/ x" })] }, /is not a valid URL/],
+  ])("refuses malformed data %#", (raw, message) => {
+    expect(() => parseServices(raw)).toThrow(message)
+  })
+})
+
+describe("resolveAddress", () => {
+  test("leaves an absolute address alone", () => {
+    expect(resolveAddress("http://192.168.1.20:8080/", null)).toBe("http://192.168.1.20:8080/")
+  })
+  test("waits for the host before resolving the token", () => {
+    expect(resolveAddress("http://{host}:8080/", null)).toBeNull()
+  })
+  test("substitutes the page's host", () => {
+    expect(resolveAddress("http://{host}:8080/", "192.168.1.20")).toBe("http://192.168.1.20:8080/")
+  })
+  test("brackets an IPv6 host", () => {
+    expect(resolveAddress("http://{host}:8080/", "fe80::1")).toBe("http://[fe80::1]:8080/")
+    expect(resolveAddress("http://{host}/", "[::1]")).toBe("http://[::1]/")
+  })
+})
+
+test("accepts an IPv6 literal and a path", () => {
+  expect(parseServices({ services: [entry({ address: "http://[fe80::1]:8080/admin" })] })[0].address).toBe(
+    "http://[fe80::1]:8080/admin",
+  )
+})
+
+describe("displayAddress", () => {
+  test("drops the http scheme and the trailing slash", () => {
+    expect(displayAddress("http://192.168.1.20:8080/")).toBe("192.168.1.20:8080")
+  })
+  test("drops an https scheme and keeps the path", () => {
+    expect(displayAddress("https://host/path")).toBe("host/path")
+  })
+  test("leaves an address with no trailing slash as it is, scheme aside", () => {
+    expect(displayAddress("HTTP://host:3000")).toBe("host:3000")
+  })
+})
+
+describe("groupServices", () => {
+  const services = (...groups: Array<string | undefined>) =>
+    parseServices({ services: groups.map((group, i) => entry({ name: `S${i}`, group })) })
+
+  test("keeps first-seen order, interleaved entries included, and an ungrouped bucket", () => {
+    const groups = groupServices(services("One", undefined, "One"))
+    expect(groups.map(g => [g.name, g.services.map(s => s.name)])).toEqual([
+      ["One", ["S0", "S2"]],
+      [null, ["S1"]],
+    ])
+  })
+  test("an all-ungrouped collection is one group with a stable id", () => {
+    expect(groupServices(services(undefined, undefined)).map(g => [g.id, g.name, g.services.length])).toEqual([
+      ["group-ungrouped", null, 2],
+    ])
+  })
+  test("names that slugify alike still get unique ids", () => {
+    const ids = groupServices(services("Media", "media", "☕", "🍿", "ungrouped", undefined)).map(g => g.id)
+    expect(ids).toEqual([
+      "group-media",
+      "group-media-2",
+      "group-unnamed",
+      "group-unnamed-2",
+      "group-ungrouped",
+      "group-ungrouped-2",
+    ])
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+})
+
+describe("isImageIcon", () => {
+  test("a site path is an image", () => {
+    expect(isImageIcon("/icons/plex.svg")).toBe(true)
+  })
+  test("an absolute http(s) URL is an image", () => {
+    expect(isImageIcon("https://x/y.png")).toBe(true)
+  })
+  test("an emoji or glyph is not", () => {
+    expect(isImageIcon("🎬")).toBe(false)
+    expect(isImageIcon("A")).toBe(false)
+  })
+})
+
+describe("slugify", () => {
+  test("lowercases and hyphenates words, dropping punctuation", () => {
+    expect(slugify("Home Assistant!")).toBe("home-assistant")
+  })
+  test("drops accents instead of splitting on them", () => {
+    expect(slugify("Résumé")).toBe("resume")
+  })
+  test("a name with no ASCII letters or digits slugifies to empty", () => {
+    expect(slugify("☕")).toBe("")
+  })
+})
+
+test("every icon in the repository data file is an SVG under static/icons (UX-6)", () => {
+  for (const s of parseServices(servicesData)) {
+    expect(s.icon).toMatch(/^\/icons\/[\w-]+\.svg$/)
+    expect(require("fs").existsSync(require("path").join(__dirname, "../../../static", s.icon))).toBe(true)
+  }
+})

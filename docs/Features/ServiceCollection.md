@@ -1,0 +1,53 @@
+# Service collection
+
+The home page lists every service the Mac Studio hosts as a glass card and shows,
+from the visitor's own browser, whether each one answers. Source: ANT#1
+(https://github.com/zheref/AnteikuNET/issues/1).
+
+## Behaviour
+
+- Each entry in `src/data/services.json` becomes one card: icon, name, address and a short
+  description. Selecting anywhere on the card opens the service.
+- An address may use the `{host}` token. The browser replaces it with the host the page was
+  opened on, so the list keeps working if the Mac Studio's LAN address changes. Until that
+  happens (server HTML, or no JavaScript) the card shows no link and the token is never shown.
+- Entries with a `group` are shown under that group's heading, in the order the file lists them.
+- Every card starts as "Checking" and becomes "Up" or "Down". The browser re-checks every
+  20 seconds, and gives each request up to 8 seconds, so a change shows within 30 seconds.
+  A hidden tab skips its checks and re-checks when it is shown again.
+- A malformed entry (a missing field, an address that is not a valid http(s) URL) fails the build.
+- With reduced motion, movement becomes a short fade. With reduced transparency or more
+  contrast, the glass becomes opaque and the text keeps its contrast.
+
+```mermaid
+flowchart LR
+  data[services.json] -->|parseServices at build| page[Home page]
+  page --> wrapper[ServiceCollection]
+  wrapper -->|resolve host| hrefs[Links]
+  wrapper -->|every 20 s| check[no-cors fetch per service]
+  check -->|answers / network error or 8 s timeout| status[Up / Down]
+  hrefs --> view[ServiceCollectionView]
+  status --> view
+```
+
+## Acceptance
+
+- AC-1: Given the collection data file lists services, When a visitor opens the home page, Then
+  each service appears as a card with its name, icon, address and a short description, and
+  selecting the card opens that service.
+- AC-2: Given a listed service is reachable from the visitor's browser, When the home page has
+  loaded, Then its card shows an "up" status, and an unreachable service shows a "down" status.
+- AC-3: Given a service changes reachability while the page stays open, When the next status
+  check runs, Then its card's status updates without a page reload.
+- AC-4: Given the visitor's system asks for reduced motion, When the page animates, Then
+  non-essential motion is removed or replaced with a fade.
+- AC-5: Given the visitor's system asks for reduced transparency or higher contrast, When the
+  page renders, Then the glass surfaces become opaque and text keeps readable contrast.
+- AC-6: Given a new entry is added to the data file, When the site is rebuilt, Then the new card
+  appears with no code change.
+
+## Success criteria
+
+- SC-1: Every card's text meets WCAG 2.2 AA contrast (4.5:1 for body text) over its glass surface.
+- SC-2: Each card's status reflects reachability within 30 seconds of a change while the page is open.
+- SC-3: The production build stays under 300 KB of JavaScript and CSS transferred for the home page.
