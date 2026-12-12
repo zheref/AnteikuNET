@@ -1,5 +1,5 @@
 import * as React from "react"
-import { act, render, screen, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import ServiceCollection, { ServiceCollectionView } from "../../components/ServiceCollection"
 import { groupServices, parseServices } from "../../lib/services"
 
@@ -126,8 +126,9 @@ describe("ServiceCollectionView, from plain values", () => {
   })
 })
 
-test("an empty collection says how to add a service", () => {
+test("an empty collection says how to add a service", async () => {
   render(<ServiceCollection services={[]} />)
+  await flush()
   expect(screen.getByText(/No services are listed yet/)).toBeInTheDocument()
 })
 
@@ -167,4 +168,47 @@ test("a collection of inactive entries only checks nothing and says so", async (
   await flush()
   expect(fetchImpl).not.toHaveBeenCalled()
   expect(screen.getByText("1 not served yet")).toBeInTheDocument()
+})
+
+test("search, filters and layout change the view without changing the network count or polling", async () => {
+  const fetchImpl = jest.fn(() => Promise.resolve())
+  render(<ServiceCollection services={services} hostname="localhost" fetchImpl={fetchImpl} />)
+  await flush()
+  const search = screen.getByRole("searchbox", { name: "Search products" })
+  const media = screen.getByRole("button", { name: "Media" })
+  const list = screen.getByRole("button", { name: "List view" })
+  fireEvent.click(list)
+  fireEvent.click(media)
+  expect(list).toHaveAttribute("aria-pressed", "true")
+  expect(media).toHaveAttribute("aria-pressed", "true")
+  expect(screen.getAllByRole("listitem")).toHaveLength(2)
+  for (const term of [" plex ", "32400", "LOCALHOST:32", "Media server "]) {
+    fireEvent.change(search, { target: { value: term } })
+    expect(screen.getByRole("link", { name: "Plex" })).toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "Router" })).toBeNull()
+  }
+  fireEvent.change(search, { target: { value: "router" } })
+  expect(screen.queryAllByRole("listitem")).toHaveLength(0)
+  expect(screen.getByText("3 of 3 services up")).toBeInTheDocument()
+  fireEvent.click(screen.getByRole("button", { name: "Show all products" }))
+  expect(search).toHaveFocus()
+  expect(search).toHaveValue("")
+  expect(screen.getAllByRole("listitem")).toHaveLength(3)
+  expect(list).toHaveAttribute("aria-pressed", "true")
+  fireEvent.click(screen.getByRole("button", { name: "Grid view" }))
+  expect(list).toHaveAttribute("aria-pressed", "false")
+  expect(fetchImpl).toHaveBeenCalledTimes(3)
+})
+
+test("the welcome date advances at local midnight", () => {
+  jest.useFakeTimers()
+  try {
+    jest.setSystemTime(new Date(2026, 11, 12, 23, 59, 50))
+    render(<ServiceCollectionView groups={[]} hrefs={{}} statuses={{}} lastChecked={null} intervalMs={20_000} />)
+    expect(screen.getByText("Saturday, December 12")).toBeInTheDocument()
+    act(() => { jest.advanceTimersByTime(60_000) })
+    expect(screen.getByText("Sunday, December 13")).toBeInTheDocument()
+  } finally {
+    jest.useRealTimers()
+  }
 })

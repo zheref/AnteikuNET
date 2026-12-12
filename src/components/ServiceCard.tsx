@@ -59,14 +59,19 @@ const ServiceCard: React.FC<ServiceCardProps> = ({ service, href, status, index,
             <span className="card__link card__link--inactive">{service.name}</span>
           )}
         </h3>
+        <p className="card__description">{service.description}</p>
+      </div>
+      {link ? (
+        <svg className="card__arrow" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M6 18 18 6M6 6h12v12" />
+        </svg>
+      ) : null}
+      <div className="card__footer">
         <p className="card__address">
           <span className="card__port">{portLabel(service)}</span>
           {/* A real space, so the port and address never read as one word. */}
           {shown ? <> <span className="card__address-text">{shown}</span></> : null}
         </p>
-        <p className="card__description">{service.description}</p>
-      </div>
-      <div className="card__status">
         <StatusPill status={shownStatus} />
       </div>
       {controls && service.active ? (

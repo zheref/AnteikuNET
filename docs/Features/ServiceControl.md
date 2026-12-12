@@ -7,9 +7,9 @@ The signed-in owner can start, stop or restart a LAN service from its card. Sour
 
 - The dashboard stays open to everyone on the network. Only Start, Stop and Restart need a
   sign-in (OQ-2), with the dashboard's own user name and password, which are separate from
-  Explore Almighty's (OQ-3).
+  Almighty's (OQ-3).
 - Controls appear only on the six LAN product cards in the fixed list (`CONTROLLABLE` in
-  `ops/intranet/control.mts`, one launchd agent per card). Explore Almighty and AnteikuNET itself
+  `ops/intranet/control.mts`, one launchd agent per card). Almighty and AnteikuNET itself
   have none, and neither does an entry that is not served yet.
 - Each card shows Start, Stop and Restart. Start is disabled while the service runs and Stop
   while it is stopped, and all three are disabled while an action is in flight. The card then

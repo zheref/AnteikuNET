@@ -4,6 +4,8 @@ import { useServiceStatus } from "../hooks/useServiceStatus"
 import type { ApiFetch } from "../lib/control"
 import { CHECK_INTERVAL_MS, FetchLike, Status } from "../lib/reachability"
 import { groupServices, resolveAddress, Service, ServiceGroup } from "../lib/services"
+import Masthead from "./Masthead"
+import ServiceToolbar from "./ServiceToolbar"
 import ControlPanel from "./ControlPanel"
 import ServiceCard, { CardControls } from "./ServiceCard"
 
@@ -60,9 +62,18 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
   intervalMs,
   control,
 }) => {
+  const [groupId, setGroupId] = React.useState("")
+  const search = React.useRef<HTMLInputElement>(null)
+  const [query, setQuery] = React.useState("")
+  const [list, setList] = React.useState(false)
   const services = groups.flatMap(g => g.services)
   if (services.length === 0) {
-    return <p className="empty">No services are listed yet. Add one to src/data/services.json and rebuild.</p>
+    return (
+      <>
+        <Masthead />
+        <p className="empty">No services are listed yet. Add one to src/data/services.json and rebuild.</p>
+      </>
+    )
   }
   // Only active entries are counted; an inactive one is listed but never checked.
   const active = services.filter(s => s.active)
@@ -76,45 +87,81 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
         : `Checking ${active.length} services`
   const notServed = inactive > 0 ? `${inactive} not served yet` : null
   const summary = [checked, notServed].filter(Boolean).join(" · ")
+  const health = active.length && lastChecked ? (up === active.length ? "up" : "down") : undefined
+  const term = query.trim().toLowerCase()
+  const results = groups
+    .filter(group => !groupId || group.id === groupId)
+    .map(group => ({
+      ...group,
+      services: group.services.filter(service =>
+        [service.name, service.description, hrefs[service.id], service.port].join(" ").toLowerCase().includes(term),
+      ),
+    }))
+    .filter(group => group.services.length)
+  const panel = control ? (
+    <ControlPanel
+      status={control.status}
+      signingIn={control.signingIn}
+      signInError={control.signInError}
+      onSignIn={control.signIn}
+      onSignOut={control.signOut}
+      onDismissError={control.clearSignInError}
+    />
+  ) : null
+  const unsupported = control?.status?.supported === false
   let index = 0
 
   return (
     <>
-      <p className="summary" aria-live="polite">
-        {summary}
-      </p>
+      <Masthead summary={summary} health={health}>{unsupported ? null : panel}</Masthead>
       <noscript>
         <p className="footnote">Links and live status need JavaScript in this browser.</p>
       </noscript>
-      {control ? (
-        <ControlPanel
-          status={control.status}
-          signingIn={control.signingIn}
-          signInError={control.signInError}
-          onSignIn={control.signIn}
-          onSignOut={control.signOut}
-          onDismissError={control.clearSignInError}
-        />
+      <ServiceToolbar
+        groups={groups}
+        groupId={groupId}
+        onGroup={setGroupId}
+        query={query}
+        search={search}
+        onSearch={setQuery}
+        list={list}
+        onLayout={setList}
+      />
+      {results.length === 0 ? (
+        <p className="empty" role="status">
+          No matching products.{" "}
+          <button
+            type="button"
+            className="control__button"
+            onClick={() => {
+              setQuery("")
+              setGroupId("")
+              search.current?.focus()
+            }}
+          >
+            Show all products
+          </button>
+        </p>
       ) : null}
-      {groups.map(group => (
-        <section className="group" key={group.id} aria-labelledby={group.id}>
-          <h2 className={group.name ? "group__title" : "visually-hidden"} id={group.id}>
-            {group.name ?? "Services"}
-          </h2>
-          <ul className="grid" role="list">
-            {group.services.map(service => (
-              <ServiceCard
-                key={service.id}
-                service={service}
-                href={hrefs[service.id] ?? null}
-                status={service.active ? (statuses[service.id] ?? "checking") : "inactive"}
-                index={index++}
-                controls={controlsFor(control, service)}
-              />
-            ))}
-          </ul>
-        </section>
-      ))}
+      <div className={list ? "grid grid--list" : "grid"}>
+        {results.map(group => (
+          <section className="group" key={group.id} aria-labelledby={group.id}>
+            <h2 className="visually-hidden" id={group.id}>{group.name ?? "Services"}</h2>
+            <ul role="list">
+              {group.services.map(service => (
+                <ServiceCard
+                  key={service.id}
+                  service={service}
+                  href={hrefs[service.id] ?? null}
+                  status={service.active ? (statuses[service.id] ?? "checking") : "inactive"}
+                  index={index++}
+                  controls={controlsFor(control, service)}
+                />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
       <p className="footnote">
         {lastChecked ? (
           <>
@@ -125,6 +172,7 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
           "Status is checked from this browser."
         )}
       </p>
+      {unsupported ? panel : null}
     </>
   )
 }
