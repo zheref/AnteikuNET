@@ -3,7 +3,7 @@ import { ServiceControl, useServiceControl } from "../hooks/useServiceControl"
 import { useServiceStatus } from "../hooks/useServiceStatus"
 import type { ApiFetch } from "../lib/control"
 import { CHECK_INTERVAL_MS, FetchLike, Status } from "../lib/reachability"
-import { groupServices, resolveAddress, Service, ServiceGroup } from "../lib/services"
+import { groupServices, resolveAddress, Service, ServiceGroup, shownAddress } from "../lib/services"
 import Masthead from "./Masthead"
 import ServiceToolbar from "./ServiceToolbar"
 import ControlPanel from "./ControlPanel"
@@ -93,9 +93,12 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
     .filter(group => !groupId || group.id === groupId)
     .map(group => ({
       ...group,
-      services: group.services.filter(service =>
-        [service.name, service.description, hrefs[service.id], service.port].join(" ").toLowerCase().includes(term),
-      ),
+      services: group.services.filter(service => {
+        if (!term) return true
+        const href = hrefs[service.id]
+        return [service.name, service.description, href ?? shownAddress(service, href), service.port]
+          .join(" ").toLowerCase().includes(term)
+      }),
     }))
     .filter(group => group.services.length)
   const panel = control ? (

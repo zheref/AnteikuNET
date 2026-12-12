@@ -281,6 +281,7 @@ body {
   color: var(--text);
   background: var(--glass-rim);
   border: 3px solid var(--glass-fill-opaque);
+  box-shadow: inset 0 0 0 2px var(--text-secondary);
 }
 
 .search {
@@ -1096,8 +1097,16 @@ body {
   }
 
   .toolbar button[aria-pressed="true"] {
-    outline: 2px solid Highlight;
-    outline-offset: -5px;
+    position: relative;
+  }
+
+  .toolbar button[aria-pressed="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border: 2px solid Highlight;
+    border-radius: inherit;
+    pointer-events: none;
   }
 
   .search,

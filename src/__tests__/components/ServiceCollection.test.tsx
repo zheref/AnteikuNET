@@ -157,6 +157,23 @@ test("an inactive entry is listed but never linked and never status-checked", as
   expect(screen.getByText("1 of 1 services up · 2 not served yet")).toBeInTheDocument()
 })
 
+test("search finds an inactive product by its displayed address without linking or polling it", async () => {
+  const fetchImpl = jest.fn(() => Promise.resolve())
+  const catalog = parseServices({
+    services: [
+      { name: "Kro", icon: "🌐", address: "https://archive.local/", description: "Coming soon", active: false },
+      { name: "Ztyle", icon: "👗", description: "Coming soon", active: false },
+    ],
+  })
+  render(<ServiceCollection services={catalog} fetchImpl={fetchImpl} />)
+  await flush()
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "ARCHIVE.local" } })
+  expect(screen.getByText("archive.local")).toBeInTheDocument()
+  expect(screen.getAllByRole("listitem")).toHaveLength(1)
+  expect(screen.queryByRole("link")).not.toBeInTheDocument()
+  expect(fetchImpl).not.toHaveBeenCalled()
+})
+
 test("a collection of inactive entries only checks nothing and says so", async () => {
   const fetchImpl = jest.fn(() => Promise.resolve())
   render(

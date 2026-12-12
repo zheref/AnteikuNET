@@ -27,9 +27,9 @@ The signed-in owner can start, stop or restart a LAN service from its card. Sour
   `lanctl update` for the products on its list when their branch has moved, and that starts
   every service of the product. A service stopped from the dashboard can therefore come back on
   its own after a new commit lands on its branch.
-- Control works only while the owner is logged in to the Mac Studio (OQ-4). Otherwise, or when
-  no sign-in is set up, or when the server is an older one without the API, a line above the
-  cards says so and why.
+- Control works only while the owner is logged in to the Mac Studio (OQ-4). The header explains
+  when the owner is logged out or sign-in is unavailable. On an older server without the API,
+  a notice below the cards explains that the dashboard is view-only.
 
 ```mermaid
 flowchart LR

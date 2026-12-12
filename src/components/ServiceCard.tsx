@@ -1,6 +1,6 @@
 import * as React from "react"
 import { ACTION_LABEL, AgentState, CONTROL_ACTIONS, ControlAction } from "../lib/control"
-import { displayAddress, HOST_TOKEN, isImageIcon, portLabel, Service } from "../lib/services"
+import { isImageIcon, portLabel, Service, shownAddress } from "../lib/services"
 import StatusPill, { CardStatus } from "./StatusPill"
 
 /** Start, Stop and Restart for a card the owner may control (ANT#9); absent when signed out. */
@@ -32,10 +32,7 @@ export interface ServiceCardProps {
  * An inactive entry (not served yet) is listed with no link.
  */
 const ServiceCard: React.FC<ServiceCardProps> = ({ service, href, status, index, controls }) => {
-  const address = service.active ? (href ?? service.address) : service.address
-  // Before the host is known (server HTML, or no JavaScript) the raw {host} token is never shown.
-  // An inactive entry with no address shows its port label alone; the pill says it is not served.
-  const shown = address ? displayAddress(address.split(HOST_TOKEN).join("…")) : null
+  const shown = shownAddress(service, href)
   const link = service.active ? href : null
   const shownStatus: CardStatus = service.active ? status : "inactive"
   return (
