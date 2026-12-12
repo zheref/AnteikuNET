@@ -24,14 +24,20 @@ const ControlPanel: React.FC<ControlPanelProps> = ({ status, signingIn, signInEr
   const [open, setOpen] = React.useState(false)
   const [user, setUser] = React.useState("")
   const [password, setPassword] = React.useState("")
+  const ready = Boolean(status?.supported && status.credentialsReady && status.available)
+  const showForm = ready && !status?.signedIn && open
+  const dialog = React.useRef<HTMLDialogElement>(null)
   const userField = React.useRef<HTMLInputElement>(null)
   const signInButton = React.useRef<HTMLButtonElement>(null)
   const signOutButton = React.useRef<HTMLButtonElement>(null)
   const focusNext = React.useRef<"signIn" | "signOut" | null>(null)
 
   React.useEffect(() => {
-    if (open) userField.current?.focus()
-  }, [open])
+    if (!showForm || !dialog.current) return
+    if (dialog.current.showModal) dialog.current.showModal()
+    else dialog.current.open = true
+    userField.current?.focus()
+  }, [showForm])
   React.useEffect(() => {
     const target = focusNext.current === "signOut" ? signOutButton.current : focusNext.current === "signIn" ? signInButton.current : null
     if (target) {
@@ -41,7 +47,6 @@ const ControlPanel: React.FC<ControlPanelProps> = ({ status, signingIn, signInEr
   })
 
   if (!status) return null
-  const ready = status.supported && status.credentialsReady && status.available
 
   const openForm = () => {
     onDismissError?.()
@@ -73,7 +78,6 @@ const ControlPanel: React.FC<ControlPanelProps> = ({ status, signingIn, signInEr
     : status.signedIn
       ? "Signed in. Start, stop or restart a service from its card."
       : "Sign in to start, stop or restart services."
-  const showForm = ready && !status.signedIn && open
   const errorId = "control-error"
 
   return (
@@ -81,7 +85,7 @@ const ControlPanel: React.FC<ControlPanelProps> = ({ status, signingIn, signInEr
       <h2 className="visually-hidden" id="control-title">
         Service controls
       </h2>
-      <p className="control__note" role="status">
+      <p className={ready ? "control__note visually-hidden" : "control__note"} role="status">
         {note}
       </p>
       {status.signedIn ? (
@@ -89,57 +93,68 @@ const ControlPanel: React.FC<ControlPanelProps> = ({ status, signingIn, signInEr
           Sign out
         </button>
       ) : ready && !open ? (
-        <button ref={signInButton} type="button" className="control__button" onClick={openForm}>
+        <button ref={signInButton} type="button" className="control__button" title={note ?? undefined} onClick={openForm}>
           Sign in
         </button>
       ) : null}
       {showForm ? (
-        <form className="control__form" onSubmit={event => void submit(event)} aria-describedby="control-hint">
-          <p className="control__hint" id="control-hint">
-            The dashboard&apos;s own user name and password, not Explore Almighty&apos;s.
-          </p>
-          <label className="control__field">
-            <span>User name</span>
-            <input
-              ref={userField}
-              name="username"
-              autoComplete="username"
-              autoCapitalize="none"
-              spellCheck={false}
-              required
-              aria-invalid={signInError ? true : undefined}
-              aria-describedby={signInError ? errorId : undefined}
-              value={user}
-              onChange={event => setUser(event.target.value)}
-            />
-          </label>
-          <label className="control__field">
-            <span>Password</span>
-            <input
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              aria-invalid={signInError ? true : undefined}
-              aria-describedby={signInError ? errorId : undefined}
-              value={password}
-              onChange={event => setPassword(event.target.value)}
-            />
-          </label>
-          {signInError ? (
-            <p className="control__error" role="alert" id={errorId}>
-              {signInError}
+        <dialog
+          className="control__dialog"
+          ref={dialog}
+          aria-labelledby="sign-in-title"
+          onCancel={event => {
+            event.preventDefault()
+            cancel()
+          }}
+        >
+          <form className="control__form" onSubmit={event => void submit(event)} aria-describedby="control-hint">
+            <strong id="sign-in-title">Sign in to manage services</strong>
+            <p className="control__hint" id="control-hint">
+              Use your AnteikuNET credentials. Almighty has a separate sign-in.
             </p>
-          ) : null}
-          <div className="control__actions">
-            <button type="submit" className="control__button control__button--primary" aria-disabled={signingIn || undefined}>
-              {signingIn ? "Signing in…" : "Sign in"}
-            </button>
-            <button type="button" className="control__button" onClick={cancel}>
-              Cancel
-            </button>
-          </div>
-        </form>
+            <label className="control__field">
+              <span>User name</span>
+              <input
+                ref={userField}
+                name="username"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+                aria-invalid={signInError ? true : undefined}
+                aria-describedby={signInError ? errorId : undefined}
+                value={user}
+                onChange={event => setUser(event.target.value)}
+              />
+            </label>
+            <label className="control__field">
+              <span>Password</span>
+              <input
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                aria-invalid={signInError ? true : undefined}
+                aria-describedby={signInError ? errorId : undefined}
+                value={password}
+                onChange={event => setPassword(event.target.value)}
+              />
+            </label>
+            {signInError ? (
+              <p className="control__error" role="alert" id={errorId}>
+                {signInError}
+              </p>
+            ) : null}
+            <div className="control__actions">
+              <button type="submit" className="control__button control__button--primary" aria-disabled={signingIn || undefined}>
+                {signingIn ? "Signing in…" : "Sign in"}
+              </button>
+              <button type="button" className="control__button" onClick={cancel}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        </dialog>
       ) : null}
     </section>
   )

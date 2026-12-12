@@ -117,6 +117,14 @@ describe("the port label (SC-1)", () => {
   })
 })
 
+test("only linked tiles get a desktop hover outline, with keyboard focus taking priority", () => {
+  const block = mediaBlock("(min-width: 769px) and (hover: hover) and (pointer: fine)")
+  expect(block).toContain(".card:hover:where(:has(a.card__link))")
+  expect(block).toContain("outline: 1px solid var(--focus)")
+  expect(block).toContain("outline-offset: -1px")
+  expect(css.slice(css.indexOf(block) + block.length)).toMatch(/\.card:focus-within\s*{\s*outline: 3px solid var\(--focus\)/)
+})
+
 describe("an inactive card does not read as a target", () => {
   test("hover lift and press scale are scoped away from it, with no added specificity", () => {
     expect(css).toMatch(/\.card:hover:where\(:not\(\[data-status="inactive"\]\)\),\s*\.card:focus-within\s*{\s*transform: translateY/)
