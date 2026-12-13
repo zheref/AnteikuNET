@@ -59,7 +59,9 @@ test("shows up and down per card and a live summary (AC-2)", async () => {
 
   const summary = screen.getByText("2 of 3 services up")
   expect(summary).toHaveAttribute("aria-live", "polite")
-  expect(screen.getByText(/Last checked at/)).toBeInTheDocument()
+  const status = screen.getByText(/Last checked at/).closest(".check-status")
+  expect(screen.getByRole("complementary").compareDocumentPosition(status!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(status?.compareDocumentPosition(screen.getByRole("searchbox"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   expect(screen.getByText(/every 20 seconds/)).toBeInTheDocument()
 })
 
@@ -98,7 +100,7 @@ describe("ServiceCollectionView, from plain values", () => {
     render(<ServiceCollectionView groups={groups} hrefs={hrefs} statuses={{}} lastChecked={null} intervalMs={20_000} />)
     expect(screen.getByText("Checking 3 services")).toBeInTheDocument()
     expect(screen.getAllByText("Checking")).toHaveLength(3)
-    expect(screen.getByText("Status is checked from this browser.")).toBeInTheDocument()
+    expect(screen.getByText("Checking services…")).toBeInTheDocument()
   })
 
   test("up, down and checking render side by side, with the up count", () => {
@@ -194,7 +196,9 @@ test("search, filters and layout change the view without changing the network co
   const search = screen.getByRole("searchbox", { name: "Search products" })
   const media = screen.getByRole("button", { name: "Media" })
   const list = screen.getByRole("button", { name: "List view" })
-  fireEvent.click(list)
+  expect(list).toHaveAttribute("aria-pressed", "true")
+  const grid = screen.getAllByRole("listitem")[0].closest(".grid")
+  expect(grid).not.toHaveClass("grid--tiles")
   fireEvent.click(media)
   expect(list).toHaveAttribute("aria-pressed", "true")
   expect(media).toHaveAttribute("aria-pressed", "true")
@@ -212,8 +216,12 @@ test("search, filters and layout change the view without changing the network co
   expect(search).toHaveValue("")
   expect(screen.getAllByRole("listitem")).toHaveLength(3)
   expect(list).toHaveAttribute("aria-pressed", "true")
-  fireEvent.click(screen.getByRole("button", { name: "Grid view" }))
+  fireEvent.click(screen.getByRole("button", { name: "Tile view" }))
   expect(list).toHaveAttribute("aria-pressed", "false")
+  expect(grid).toHaveClass("grid--tiles")
+  expect(screen.getAllByRole("listitem")).toHaveLength(3)
+  fireEvent.click(list)
+  expect(grid).not.toHaveClass("grid--tiles")
   expect(fetchImpl).toHaveBeenCalledTimes(3)
 })
 

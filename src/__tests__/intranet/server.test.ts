@@ -11,6 +11,7 @@ import {
   createRedirectServer,
   createStaticServer,
   listen,
+  matchesLanName,
   parseServeArgs,
   readLanHttps,
   resolveRequest,
@@ -232,12 +233,32 @@ describe("installed LAN HTTPS", () => {
       expect(res.status).toBe(307)
       expect(res.headers.location).toBe("https://192.168.1.81/about/a%20b?q=1")
       expect(res.headers["cache-control"]).toBe("no-store")
+      const alias = await fetchRaw(redirect, "/", { headers: { Host: "anteiku.home" } })
+      expect(alias.headers.location).toBe("https://192.168.1.81/")
       const head = await fetchRaw(redirect, "//evil.example/path", { method: "HEAD" })
       expect(new URL(String(head.headers.location)).origin).toBe("https://192.168.1.81")
       expect((await fetchRaw(redirect, "http://evil.example/")).status).toBe(400)
       const login = await fetchRaw(redirect, "/api/session", { method: "POST" })
       expect(login.status).toBe(405)
       expect(login.headers.location).toBeUndefined()
+    } finally {
+      await close(redirect)
+    }
+  })
+
+  it("preserves only the exact LAN name when the certificate supports it", async () => {
+    expect(matchesLanName("ANTEIKU.home:443", 443)).toBe(true)
+    for (const host of [undefined, "anteiku.home:80", "anteiku.home.example", "other.home", "anteiku.home@other"]) {
+      expect(matchesLanName(host, 443)).toBe(false)
+    }
+    const redirect = await listen(createRedirectServer("192.168.1.81", true), "127.0.0.1", 0)
+    try {
+      const location = async (host: string) =>
+        (await fetchRaw(redirect, "/?q=1", { headers: { Host: host } })).headers.location
+      expect(await location("anteiku.home")).toBe("https://anteiku.home/?q=1")
+      expect(await location("Anteiku.Home:80")).toBe("https://anteiku.home/?q=1")
+      expect(await location("anteiku.home.example")).toBe("https://192.168.1.81/?q=1")
+      expect(await location("192.168.1.81")).toBe("https://192.168.1.81/?q=1")
     } finally {
       await close(redirect)
     }

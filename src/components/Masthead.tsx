@@ -19,6 +19,11 @@ const Masthead: React.FC<MastheadProps> = ({ summary, health, children }) => {
   const [open, setOpen] = React.useState(false)
   const moreLabel = t("More options", "Más opciones")
 
+  // Move the controls out of the tab sequence as soon as the closing slide starts.
+  React.useEffect(() => {
+    if (actions.current) actions.current.inert = Boolean(compact && !open)
+  }, [compact, open])
+
   // Keep a single, measurable set of controls. Its width changes with translations,
   // the install prompt and the signed-in state, even without a window resize.
   React.useEffect(() => {
@@ -71,31 +76,33 @@ const Masthead: React.FC<MastheadProps> = ({ summary, health, children }) => {
             </svg>
           </button>
         )}
-        <nav id="header-actions" className="masthead__actions" ref={actions}
-          aria-label={t("Dashboard options", "Opciones del panel")}
-          aria-hidden={compact && !open ? true : undefined}
-          onKeyDown={event => {
-            if (event.key === "Escape" && open && !(event.target as Element).closest("dialog")) {
-              setOpen(false)
-              more.current?.focus()
-            }
-          }}>
-          <div className="languages" role="group" aria-label={t("Language", "Idioma")}>
-            <button type="button" lang="en" aria-label="English" aria-pressed={language === "en"} onClick={() => select("en")}>EN</button>
-            <button type="button" lang="es" aria-label="Español" aria-pressed={language === "es"} onClick={() => select("es")}>ES</button>
-          </div>
-          <SchemeToggle />
-          <span className="host">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-              <rect x="2" y="6" width="20" height="12" rx="3" />
-              <path d="M5 12h6" strokeLinecap="round" />
-              <circle cx="18" cy="12" r="0.6" />
-            </svg>
-            Mac Studio
-          </span>
-          <InstallApp />
-          {children}
-        </nav>
+        <div className="masthead__drawer" data-open={open}>
+          <nav id="header-actions" className="masthead__actions" ref={actions}
+            aria-label={t("Dashboard options", "Opciones del panel")}
+            aria-hidden={compact && !open ? true : undefined}
+            onKeyDown={event => {
+              if (event.key === "Escape" && open && !(event.target as Element).closest("dialog")) {
+                setOpen(false)
+                more.current?.focus()
+              }
+            }}>
+            <div className="languages" role="group" aria-label={t("Language", "Idioma")}>
+              <button type="button" lang="en" aria-label="English" aria-pressed={language === "en"} onClick={() => select("en")}>EN</button>
+              <button type="button" lang="es" aria-label="Español" aria-pressed={language === "es"} onClick={() => select("es")}>ES</button>
+            </div>
+            <SchemeToggle />
+            <span className="host">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                <rect x="2" y="6" width="20" height="12" rx="3" />
+                <path d="M5 12h6" strokeLinecap="round" />
+                <circle cx="18" cy="12" r="0.6" />
+              </svg>
+              Mac Studio
+            </span>
+            <InstallApp />
+            {children}
+          </nav>
+        </div>
       </div>
       <div className="welcome">
         <p className="welcome__date">{date}</p>

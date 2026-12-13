@@ -46,6 +46,37 @@ Each device must trust the LAN certificate for the address you open. The Mac Stu
 the same IP certificate as Almighty. Use a trusted channel to obtain the public intranet
 CA certificate if your device needs it. Never distribute a private key or bypass warnings.
 
+### Using anteiku.home on the LAN
+
+1. Reserve `192.168.1.81` for the Mac Studio in DHCP. On the DNS resolver offered
+   to LAN clients, add a local A record for `anteiku.home` pointing to that IP.
+   If the router cannot define local records, use a LAN resolver that can and
+   advertise it via DHCP. A hosts-file entry affects only that device.
+2. For HTTPS, issue a server certificate with **both** `IP:192.168.1.81` and
+   `DNS:anteiku.home` in its subject alternative names. Use the existing trusted
+   LAN CA and a dedicated server key and certificate for AnteikuNET to avoid
+   rotating the certificate used by Almighty.
+3. Point the installed job's `https.json` at that pair and refresh the runtime
+   as described below. The exact name is enabled for redirects and the control
+   API only when the certificate explicitly covers it. With the IP-only
+   certificate, `http://anteiku.home/` can still redirect to the HTTPS IP
+   once DNS resolves. Direct HTTPS to the name requires the new certificate.
+4. From a client on the LAN, verify DNS and trust before installing the app.
+
+```sh
+dig +short anteiku.home A
+curl -fsSI http://anteiku.home/
+curl -fsSI https://anteiku.home/apple-touch-icon-180x180.png
+curl -fsS https://anteiku.home/api/control
+```
+
+On iOS, verify the public CA fingerprint through a trusted channel before
+installing it. Only enable full trust for a CA you control or trust to issue
+certificates for other sites too. See [Apple's certificate trust instructions](https://support.apple.com/en-us/102390).
+Confirm Safari opens the address with no warning and shows the coffee icon in
+the Add to Home Screen sheet. The hostname and the IP are separate web origins,
+so a new install at the hostname has its own preferences and login.
+
 ### Configuring the boot service
 
 For the installed job serving `current` on port 80, place `https.json` beside `current`
@@ -61,7 +92,8 @@ paths to PEM files outside the releases. Keep the key readable only by the owner
 ```
 
 The daemon reads this file at startup. When configured, it binds HTTPS on 443 first.
-Port 80 redirects GET and HEAD to the fixed IP and rejects other methods. A missing
+Port 80 redirects GET and HEAD to the fixed IP or the certificate-backed LAN name
+and rejects other methods. A missing
 configuration keeps the original HTTP-only behavior for other installations. Invalid
 configuration or an unreadable certificate pair stops startup. Explicit `--cert` and
 `--key` arguments still start a single HTTPS listener.

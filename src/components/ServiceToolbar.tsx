@@ -20,7 +20,7 @@ const ServiceToolbar: React.FC<ToolbarProps> = ({
 }) => {
   const { t } = useLanguage()
   const searchLabel = t("Search products", "Buscar productos")
-  const gridLabel = t("Grid view", "Vista de cuadrícula")
+  const tileLabel = t("Tile view", "Vista de mosaico")
   const listLabel = t("List view", "Vista de lista")
   return (
     <div className="toolbar">
@@ -48,7 +48,7 @@ const ServiceToolbar: React.FC<ToolbarProps> = ({
         <input ref={search} type="search" aria-label={searchLabel} placeholder={searchLabel} value={query} onChange={e => onSearch(e.target.value)} />
       </label>
       <div className="views" role="group" aria-label={t("Product layout", "Vista de productos")}>
-        <button type="button" aria-label={gridLabel} title={gridLabel} aria-pressed={!list} onClick={() => onLayout(false)}>
+        <button type="button" aria-label={tileLabel} title={tileLabel} aria-pressed={!list} onClick={() => onLayout(false)}>
           <svg width="19" height="19" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
             <rect x="1" y="1" width="7.5" height="7.5" rx="2" />
             <rect x="11.5" y="1" width="7.5" height="7.5" rx="2" />

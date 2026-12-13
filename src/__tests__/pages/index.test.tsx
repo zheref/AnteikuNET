@@ -16,7 +16,9 @@ test("renders the AnteikuNET collection from the data file (AC-1, AC-6)", async 
   expect(screen.getByRole("button", { name: "LAN" })).toHaveAttribute("aria-pressed", "true")
   expect(screen.getByRole("button", { name: "Web" })).toHaveAttribute("aria-pressed", "true")
   const banner = screen.getByRole("complementary", { name: /Sergio Daniel/ })
-  expect(banner.nextElementSibling).toHaveClass("toolbar")
+  const checks = banner.nextElementSibling
+  expect(checks).toHaveClass("check-status")
+  expect(checks?.compareDocumentPosition(screen.getByRole("searchbox"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   expect(screen.queryByRole("link", { name: "AnteikuNET" })).toBeNull()
   const web = services.filter(service => service.group === "Web")
   expect(screen.getAllByRole("listitem")).toHaveLength(web.length)

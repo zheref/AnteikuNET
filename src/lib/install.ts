@@ -65,8 +65,16 @@ export async function promptForInstall(): Promise<"manual" | "accepted" | "dismi
 
 export function installSteps(agent: string, touchPoints: number, language: "en" | "es" = "en"): string[] {
   if (/iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && touchPoints > 1)) {
-    if (language === "es") return ["Abre esta página en Safari y toca Compartir.", "Elige Agregar a inicio.", "Activa Abrir como app web si aparece y toca Agregar."]
-    return ["Open this page in Safari and tap Share.", "Choose Add to Home Screen.", "Turn on Open as Web App if shown, then tap Add."]
+    if (language === "es") return [
+      "Abre esta página en Safari. Si aparece un aviso de certificado, pide al anfitrión que te ayude a verificarlo antes de continuar.",
+      "Toca Compartir y elige Agregar a inicio.",
+      "Comprueba que aparezca la taza de café. Activa Abrir como app web si aparece y toca Agregar.",
+    ]
+    return [
+      "Open this page in Safari. If you see a certificate warning, ask your host to verify the certificate before continuing.",
+      "Tap Share and choose Add to Home Screen.",
+      "Look for the coffee cup icon. Turn on Open as Web App if shown, then tap Add.",
+    ]
   }
   if (/Android/.test(agent)) {
     if (language === "es") return ["Abre esta página en Chrome y toca el menú ⋮.", "Elige Agregar a la pantalla principal y luego Instalar.", "Toca Instalar para confirmar."]

@@ -29,6 +29,13 @@ function offer(outcome: "accepted" | "dismissed" | "error") {
 
 const button = () => screen.getByRole("button", { name: "Install app" })
 
+test("Safari instructions address certificate warnings before adding the Home Screen icon", () => {
+  const steps = installSteps("iPhone Safari", 1)
+  expect(steps[0]).toContain("certificate warning")
+  expect(steps[2]).toContain("coffee cup")
+  expect(installSteps("Macintosh Safari", 5, "es")[0]).toContain("certificado")
+})
+
 test("captures a prompt before mount, opens it once on click and hides after acceptance", async () => {
   const prompt = offer("accepted")
   render(<InstallApp />)

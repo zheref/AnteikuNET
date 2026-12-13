@@ -75,7 +75,7 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
   const [groupId, setGroupId] = React.useState(defaultGroup)
   const search = React.useRef<HTMLInputElement>(null)
   const [query, setQuery] = React.useState("")
-  const [list, setList] = React.useState(false)
+  const [list, setList] = React.useState(true)
   const selected = groups.filter(g => !groupId || g.id === groupId)
   const services = (defaultGroup ? selected : groups).flatMap(g => g.services)
   if (platforms.length === 0) {
@@ -131,6 +131,21 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
         <p className="footnote">{t("Live status needs JavaScript.", "Activa JavaScript para ver el estado en vivo.")}</p>
       </noscript>
       <HostBanner />
+      {active.length > 0 && (
+        <p className="check-status">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M20 11a8 8 0 1 0-2.3 6.7M20 5v6h-6M12 8v4l3 2" />
+          </svg>
+          {lastChecked ? (
+            <>
+              <span>{t("Last checked at", "Última revisión a las")} <time dateTime={lastChecked.toISOString()}>{formatTime(lastChecked, locale)}</time></span>
+              <span>{t(`Updates every ${Math.round(intervalMs / 1000)} seconds`, `Se actualiza cada ${Math.round(intervalMs / 1000)} segundos`)}</span>
+            </>
+          ) : t("Checking services…", "Verificando servicios…")}
+        </p>
+      )}
+      {unsupported ? panel : null}
       <ServiceToolbar
         groups={platforms}
         wan={wan}
@@ -163,7 +178,7 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
           </button>
         </p>
       ) : null}
-      <div className={list ? "grid grid--list" : "grid"}>
+      <div className={list ? "grid" : "grid grid--tiles"}>
         {results.map(group => (
           <section className="group" key={group.id} aria-labelledby={group.id}>
             <h2 className="visually-hidden" id={group.id}>{group.name === "Native" ? t("Native", "Nativa") : group.name ?? t("Services", "Servicios")}</h2>
@@ -182,18 +197,6 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
           </section>
         ))}
       </div>
-      {active.length > 0 && <p className="footnote">
-        {lastChecked ? (
-          <>
-            {t("Last checked at", "Última verificación a las")} <time dateTime={lastChecked.toISOString()}>{formatTime(lastChecked, locale)}</time>.{" "}
-            {t(`Status is re-checked from this browser every ${Math.round(intervalMs / 1000)} seconds.`,
-              `El navegador verifica el estado cada ${Math.round(intervalMs / 1000)} segundos.`)}
-          </>
-        ) : (
-          t("Status is checked from this browser.", "El navegador verifica el estado de los servicios.")
-        )}
-      </p>}
-      {unsupported ? panel : null}
     </>
   )
 }

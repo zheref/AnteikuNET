@@ -22,7 +22,7 @@ import { isIPv4 } from "node:net"
 import { homedir } from "node:os"
 import type { IncomingMessage, Server, ServerResponse } from "node:http"
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path"
-import { createApi } from "./api.mts"
+import { allowedHost, createApi } from "./api.mts"
 import type { ApiHandler } from "./api.mts"
 import { CREDENTIALS_FILE, Credentials } from "./auth.mts"
 import { createController } from "./control.mts"
@@ -300,15 +300,23 @@ export async function readLanHttps(root: string): Promise<{ ip: string; cert: st
   return { ip, cert, key }
 }
 
-export function createRedirectServer(ip: string): Server {
+const LAN_NAME = "anteiku.home"
+
+// Only the dashboard's exact, certificate-backed name can be an additional origin.
+export function matchesLanName(host: string | undefined, port: 80 | 443): boolean {
+  const name = host?.toLowerCase()
+  return name === LAN_NAME || name === `${LAN_NAME}:${port}`
+}
+
+export function createRedirectServer(ip: string, hasLanName = false): Server {
   if (!isIPv4(ip)) throw new Error("invalid HTTPS redirect address")
-  const origin = `https://${ip}`
   return createServer((req, res) => {
     if (req.method !== "GET" && req.method !== "HEAD") {
       plain(res, 405, "Use HTTPS\n", { Allow: "GET, HEAD" })
       return
     }
-    // Neither Host nor an absolute or protocol-relative request target can set the destination.
+    // Only redirect to fixed destinations. Never echo Host or an absolute target.
+    const origin = `https://${hasLanName && matchesLanName(req.headers.host, 80) ? LAN_NAME : ip}`
     const target = req.url ?? "/"
     if (!target.startsWith("/")) {
       plain(res, 400, "Bad Request\n")
@@ -388,21 +396,28 @@ export async function runServe(
     uid,
     log,
   })
-  const api = createApi({ credentials, controller: createController({ uid, home: deps.home ?? homedir() }), log })
   if (key && inside(await realpath(root), await realpath(key))) {
     throw new Error("serve: keep the TLS private key outside the web root")
   }
   const certificate = cert && key ? await readFile(cert) : null
-  if (lan && certificate && !new X509Certificate(certificate).checkIP(lan.ip)) {
+  const leaf = lan && certificate ? new X509Certificate(certificate) : null
+  if (lan && leaf && !leaf.checkIP(lan.ip)) {
     throw new Error("https.json address does not match the TLS certificate")
   }
+  const hasLanName = Boolean(leaf?.checkHost(LAN_NAME, { subject: "never", wildcards: false }))
+  const api = createApi({
+    credentials,
+    controller: createController({ uid, home: deps.home ?? homedir() }),
+    hostAllowed: host => allowedHost(host) || (hasLanName && matchesLanName(host, 443)),
+    log,
+  })
   const server = certificate && key
     ? createSecureServer({ cert: certificate, key: await readFile(key) }, createHandler({ root, log, api }))
     : createStaticServer({ root, log, api })
   await listen(server, options.host, port)
   log(`serving ${root} on ${cert ? "https" : "http"}://${options.host}:${port}/`)
   if (lan) {
-    const redirect = createRedirectServer(lan.ip)
+    const redirect = createRedirectServer(lan.ip, hasLanName)
     try {
       await listen(redirect, options.host, options.port)
     } catch (error) {
@@ -410,7 +425,7 @@ export async function runServe(
       throw error
     }
     server.once("close", () => redirect.close())
-    log(`redirecting HTTP to https://${lan.ip}/`)
+    log(`redirecting HTTP to https://${lan.ip}/${hasLanName ? ` and https://${LAN_NAME}/` : ""}`)
   }
   // AC-6: say at start whether control can work, and why not, without any value.
   await credentials.current()
