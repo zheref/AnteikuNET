@@ -1,5 +1,5 @@
 import * as React from "react"
-import { act, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom"
 import servicesData from "../../data/services.json"
 import IndexPage, { Head, services } from "../../pages/index"
@@ -31,5 +31,20 @@ test("sets the home page title and the token sheet", () => {
   expect(document.querySelector("style#anteikunet-tokens")?.textContent).toContain("--glass-fill:")
   expect(document.querySelector('meta[name="color-scheme"]')).toHaveAttribute("content", "light dark")
   const themes = [...document.querySelectorAll('meta[name="theme-color"]')].map(m => m.getAttribute("content"))
-  expect(themes).toEqual(["#ecf0f7", "#0b0d14"])
+  expect(themes).toEqual(["#f8f4ed", "#1d1613"])
+})
+
+test("Web and Native filter the intranet catalog by platform without changing service links", async () => {
+  render(<IndexPage {...({} as any)} />)
+  await act(async () => {})
+  const names = () => screen.getAllByRole("heading", { level: 3 }).map(heading => heading.textContent)
+  expect(screen.queryByRole("button", { name: "Intranet" })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Native" }))
+  expect(names()).toEqual(["GymKai (Expo Go)", "AnteikuTV"])
+  expect(screen.queryByRole("link", { name: "AnteikuTV" })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Web" }))
+  expect(names()).toEqual(["AnteikuNET", "Almighty", "GymKai", "Filo", "Kro Web", "Ztyle", "SwiftCheats"])
+  expect(screen.getByRole("link", { name: "Almighty" })).toHaveAttribute("href", "https://192.168.1.81:4778/")
+  fireEvent.click(screen.getByRole("button", { name: "All products" }))
+  expect(names()).toHaveLength(services.length)
 })

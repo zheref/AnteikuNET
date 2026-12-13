@@ -11,8 +11,7 @@ from the visitor's own browser, whether each one answers. Source: ANT#1
 - An address may use the `{host}` token. The browser replaces it with the host the page was
   opened on, so the list keeps working if the Mac Studio's LAN address changes. Until that
   happens (server HTML, or no JavaScript) the card shows no link and the token is never shown.
-- A service that binds only one interface uses a literal address instead of `{host}` (Explore
-  Almighty is linked at `192.168.1.81`).
+- A service that binds only one interface uses a literal address instead of `{host}` (Almighty is linked at `192.168.1.81`).
 - Every card states its port in words ("Port 4778"), read from the address (80/443 when it names
   none) or from the entry's own `port` when it has no address; an entry with neither shows
   "No web port". A stated `port` must match the address.
@@ -20,8 +19,14 @@ from the visitor's own browser, whether each one answers. Source: ANT#1
   listed with a "Not served yet" pill, never linked and never status-checked, may leave out its
   address, and is left out of the up count. The summary then reads, for example,
   "7 of 7 services up · 1 not served yet".
-- Entries with a `group` are shown under that group's heading, in the order the file lists them.
-- Any HTTP answer counts as up, including an error status such as 401 (Explore Almighty asks
+- The café header shows the visitor’s local date and a live summary of all active services.
+  Search by name, description, address or port. The group filters and grid/list switch only
+  change the visible cards. All active services keep checking in the background.
+- All products includes both platforms. Web includes the dashboard and browser apps.
+  Native includes GymKai (Expo Go) and AnteikuTV, even while the TV app is inactive.
+  The shared grid keeps groups in data order with screen reader headings for each group.
+  The group buttons are generated from the catalog. The illustration and icons ship locally.
+- Any HTTP answer counts as up, including an error status such as 401 (Almighty asks
   for sign-in); only a network error or a timeout is down.
 - Every card starts as "Checking" and becomes "Up" or "Down". The browser re-checks every
   20 seconds, and gives each request up to 8 seconds, so a change shows within 30 seconds.

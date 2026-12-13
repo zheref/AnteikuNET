@@ -1,5 +1,5 @@
 import * as React from "react"
-import { act, render, screen, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import ServiceCollection, { ServiceCollectionView } from "../../components/ServiceCollection"
 import { groupServices, parseServices } from "../../lib/services"
 
@@ -126,8 +126,9 @@ describe("ServiceCollectionView, from plain values", () => {
   })
 })
 
-test("an empty collection says how to add a service", () => {
+test("an empty collection says how to add a service", async () => {
   render(<ServiceCollection services={[]} />)
+  await flush()
   expect(screen.getByText(/No services are listed yet/)).toBeInTheDocument()
 })
 
@@ -156,6 +157,23 @@ test("an inactive entry is listed but never linked and never status-checked", as
   expect(screen.getByText("1 of 1 services up · 2 not served yet")).toBeInTheDocument()
 })
 
+test("search finds an inactive product by its displayed address without linking or polling it", async () => {
+  const fetchImpl = jest.fn(() => Promise.resolve())
+  const catalog = parseServices({
+    services: [
+      { name: "Kro", icon: "🌐", address: "https://archive.local/", description: "Coming soon", active: false },
+      { name: "Ztyle", icon: "👗", description: "Coming soon", active: false },
+    ],
+  })
+  render(<ServiceCollection services={catalog} fetchImpl={fetchImpl} />)
+  await flush()
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "ARCHIVE.local" } })
+  expect(screen.getByText("archive.local")).toBeInTheDocument()
+  expect(screen.getAllByRole("listitem")).toHaveLength(1)
+  expect(screen.queryByRole("link")).not.toBeInTheDocument()
+  expect(fetchImpl).not.toHaveBeenCalled()
+})
+
 test("a collection of inactive entries only checks nothing and says so", async () => {
   const fetchImpl = jest.fn(() => Promise.resolve())
   render(
@@ -167,4 +185,47 @@ test("a collection of inactive entries only checks nothing and says so", async (
   await flush()
   expect(fetchImpl).not.toHaveBeenCalled()
   expect(screen.getByText("1 not served yet")).toBeInTheDocument()
+})
+
+test("search, filters and layout change the view without changing the network count or polling", async () => {
+  const fetchImpl = jest.fn(() => Promise.resolve())
+  render(<ServiceCollection services={services} hostname="localhost" fetchImpl={fetchImpl} />)
+  await flush()
+  const search = screen.getByRole("searchbox", { name: "Search products" })
+  const media = screen.getByRole("button", { name: "Media" })
+  const list = screen.getByRole("button", { name: "List view" })
+  fireEvent.click(list)
+  fireEvent.click(media)
+  expect(list).toHaveAttribute("aria-pressed", "true")
+  expect(media).toHaveAttribute("aria-pressed", "true")
+  expect(screen.getAllByRole("listitem")).toHaveLength(2)
+  for (const term of [" plex ", "32400", "LOCALHOST:32", "Media server "]) {
+    fireEvent.change(search, { target: { value: term } })
+    expect(screen.getByRole("link", { name: "Plex" })).toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "Router" })).toBeNull()
+  }
+  fireEvent.change(search, { target: { value: "router" } })
+  expect(screen.queryAllByRole("listitem")).toHaveLength(0)
+  expect(screen.getByText("3 of 3 services up")).toBeInTheDocument()
+  fireEvent.click(screen.getByRole("button", { name: "Show all products" }))
+  expect(search).toHaveFocus()
+  expect(search).toHaveValue("")
+  expect(screen.getAllByRole("listitem")).toHaveLength(3)
+  expect(list).toHaveAttribute("aria-pressed", "true")
+  fireEvent.click(screen.getByRole("button", { name: "Grid view" }))
+  expect(list).toHaveAttribute("aria-pressed", "false")
+  expect(fetchImpl).toHaveBeenCalledTimes(3)
+})
+
+test("the welcome date advances at local midnight", () => {
+  jest.useFakeTimers()
+  try {
+    jest.setSystemTime(new Date(2026, 11, 12, 23, 59, 50))
+    render(<ServiceCollectionView groups={[]} hrefs={{}} statuses={{}} lastChecked={null} intervalMs={20_000} />)
+    expect(screen.getByText("Saturday, December 12")).toBeInTheDocument()
+    act(() => { jest.advanceTimersByTime(60_000) })
+    expect(screen.getByText("Sunday, December 13")).toBeInTheDocument()
+  } finally {
+    jest.useRealTimers()
+  }
 })

@@ -74,7 +74,7 @@ function fakeServer() {
 const services = parseServices({
   services: [
     { name: "Filo", icon: "📁", address: "http://{host}:3070/", description: "Filo web app." },
-    { name: "Explore Almighty", icon: "🔭", address: "http://{host}:4777/", description: "Not controllable." },
+    { name: "Almighty", icon: "🔭", address: "http://{host}:4777/", description: "Not controllable." },
     { name: "Later", icon: "⏳", description: "Not served yet.", active: false },
   ],
 })
@@ -129,7 +129,7 @@ test("the signed-in owner gets Start, Stop and Restart only on listed, served ca
   expect(filo.getByRole("button", { name: "Start Filo" })).toHaveAttribute("aria-disabled", "true")
   expect(filo.getByRole("button", { name: "Stop Filo" })).not.toHaveAttribute("aria-disabled")
   expect(filo.getByRole("button", { name: "Restart Filo" })).not.toHaveAttribute("aria-disabled")
-  expect(within(card("Explore Almighty")).queryByRole("button")).toBeNull()
+  expect(within(card("Almighty")).queryByRole("button")).toBeNull()
   expect(within(card("Later")).queryByRole("button")).toBeNull()
 })
 
@@ -294,4 +294,16 @@ test("a sign-in error is tied to the fields and cleared when the form is dismiss
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
   expect(screen.queryByRole("alert")).toBeNull()
   expect(screen.getByLabelText("Password")).not.toHaveAttribute("aria-invalid")
+})
+
+test("dismissing the sign-in dialog returns focus and clears the password", async () => {
+  await renderCollection()
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
+  const dialog = screen.getByRole("dialog", { name: "Sign in to manage services" })
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "unsent" } })
+  fireEvent(dialog, new Event("cancel", { cancelable: true }))
+  expect(screen.queryByRole("dialog")).toBeNull()
+  expect(screen.getByRole("button", { name: "Sign in" })).toHaveFocus()
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
+  expect(screen.getByLabelText("Password")).toHaveValue("")
 })

@@ -11,11 +11,6 @@ export const services = parseServices(servicesData)
 
 const IndexPage: React.FC<PageProps> = () => (
   <Layout>
-    <header className="masthead">
-      <p className="masthead__eyebrow">Mac Studio · Intranet</p>
-      <h1 className="masthead__title">AnteikuNET</h1>
-      <p className="masthead__lede">Every service on this machine, one address away.</p>
-    </header>
     <ServiceCollection services={services} />
   </Layout>
 )

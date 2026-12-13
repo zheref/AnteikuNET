@@ -328,6 +328,7 @@ describe("actions", () => {
   it("refuses an unlisted service or an unknown action before anything else, running nothing (AC-5, SC-2)", async () => {
     const auth = await signIn()
     for (const [id, action] of [
+      ["almighty", "stop"],
       ["explore-almighty", "stop"],
       ["anteikunet", "restart"],
       ["svc", "status"],

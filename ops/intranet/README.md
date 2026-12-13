@@ -19,6 +19,14 @@ Run from any checkout of this repository that carries `ops/intranet/`, with Node
 | Set the dashboard's sign-in for service control (ANT#9) | `pnpm intranet set-password --user <name>` (prompts twice; `--password-stdin` reads one line) |
 | Remove (AC-6) | `pnpm intranet uninstall` (add `--purge` to delete the deploy directory and logs) |
 | Through nen | `nen shu deploy --repo <checkout> --target mac-studio-lan --run` |
+| Through Hatsu | `hatsu:kagutsuchi` |
+
+Kagutsuchi reads `deploy.defaultTarget` from `nen/workflow.json`. The default is
+`mac-studio-lan`, the private non-production destination in `nen/contract.json`.
+Invoking it on a clean checkout builds that checkout and switches the shared dashboard
+on port 80. The localhost preview stays separate. This site builds during deployment,
+so there is no archive identity to verify beforehand. Check the release commit with
+`pnpm intranet status` after deployment.
 
 `deploy` builds the checkout (running `pnpm install --frozen-lockfile` first when it has no
 `node_modules`), copies its `public/` into a new release and switches the site to it. It never

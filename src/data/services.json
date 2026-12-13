@@ -5,63 +5,63 @@
       "name": "AnteikuNET",
       "icon": "/icons/intranet.svg",
       "address": "http://{host}/",
-      "description": "This page: every service on the Mac Studio, with live status.",
-      "group": "Intranet"
+      "description": "Mac Studio dashboard",
+      "group": "Web"
     },
     {
-      "name": "Explore Almighty",
+      "name": "Almighty",
       "icon": "/icons/telescope.svg",
       "address": "https://192.168.1.81:4778/",
-      "description": "Watchman web app. Sign-in required.",
-      "group": "Products"
+      "description": "Watchman · Sign-in required",
+      "group": "Web"
     },
     {
       "name": "GymKai",
       "icon": "/icons/dumbbell.svg",
       "address": "http://{host}:3048/",
-      "description": "GymKai web app.",
-      "group": "Products"
+      "description": "GymKai web app",
+      "group": "Web"
     },
     {
       "name": "GymKai (Expo Go)",
       "icon": "/icons/phone.svg",
       "address": "http://{host}:8082/",
-      "description": "GymKai mobile dev server. Open this address in Expo Go on a phone, not in a browser.",
-      "group": "Products"
+      "description": "Open in Expo Go on your phone",
+      "group": "Native"
     },
     {
       "name": "Filo",
       "icon": "/icons/folder.svg",
       "address": "http://{host}:3070/",
-      "description": "Filo web app.",
-      "group": "Products"
+      "description": "Filo web app",
+      "group": "Web"
     },
     {
       "name": "Kro Web",
       "icon": "/icons/globe.svg",
       "address": "http://{host}:3080/",
-      "description": "Kro progressive web app.",
-      "group": "Products"
+      "description": "Progressive web app",
+      "group": "Web"
     },
     {
       "name": "Ztyle",
       "icon": "/icons/hanger.svg",
       "address": "http://{host}:3110/",
-      "description": "Ztyle app.",
-      "group": "Products"
+      "description": "Ztyle app",
+      "group": "Web"
     },
     {
       "name": "SwiftCheats",
       "icon": "/icons/book.svg",
       "address": "http://{host}:3120/",
-      "description": "Swift cheat sheets, with TypeScript, Kotlin and C# side by side.",
-      "group": "Products"
+      "description": "Swift syntax comparisons",
+      "group": "Web"
     },
     {
       "name": "AnteikuTV",
       "icon": "/icons/tv.svg",
-      "description": "AnteikuTV tvOS app. No web service.",
-      "group": "Products",
+      "description": "Apple TV app",
+      "group": "Native",
       "active": false
     }
   ]

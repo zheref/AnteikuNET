@@ -165,6 +165,12 @@ export function displayAddress(address: string): string {
   return address.replace(/^https?:\/\//i, "").replace(/\/$/, "")
 }
 
+/** Cards and search share the same address, even before the host is known. */
+export function shownAddress(service: Service, href: string | null): string | null {
+  const address = service.active ? (href ?? service.address) : service.address
+  return address ? displayAddress(address.split(HOST_TOKEN).join("…")) : null
+}
+
 /**
  * Group services by their optional group, keeping first-seen order. Each group
  * gets a unique id, de-duplicated the way parseServices de-duplicates service

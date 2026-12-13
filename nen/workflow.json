@@ -30,7 +30,7 @@
   },
   "deploy": {
     "$comment": "defaultTarget names the project.targets key a caller's own tooling sends to when told no target; it must be declared \"nonProduction\": true. null means ask. nen shu deploy never reads it and still requires --target.",
-    "defaultTarget": null
+    "defaultTarget": "mac-studio-lan"
   },
   "reports": {
     "dir": "Reports",

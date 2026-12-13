@@ -28,12 +28,38 @@
             "jest.config.cjs",
             "--runInBand",
             "--json",
-            "--outputFile=jest-results.json"
+            "--outputFile=jest-results.json",
+            "--coverage",
+            "--coverageReporters=lcov",
+            "--coverageDirectory=coverage"
           ],
-          "why": "Adoption recipe for Jest 29 and React Testing Library. Node resolves Jest from the lane, including packages hoisted by a workspace. Install the fixture's dependencies and adopt its config, preprocessor, setup and mocks before applying the recipe.",
+          "why": "Run the dashboard and intranet suites once and capture LCOV for touched-file measurement. Focused runs use explicit test paths and separate results.",
           "artifacts": [
-            "jest-results.json"
-          ]
+            "jest-results.json",
+            "coverage/lcov.info"
+          ],
+          "select": {
+            "exe": "node",
+            "argv": [
+              "--eval",
+              "const entry = require.resolve('jest/bin/jest'); process.argv.splice(1, 0, entry); require(entry)",
+              "--",
+              "--config",
+              "jest.config.cjs",
+              "--runInBand",
+              "--json",
+              "--outputFile=.nen/focused/jest-results.json",
+              "--runTestsByPath"
+            ],
+            "each": [
+              "{id}"
+            ],
+            "pattern": "src/__tests__/[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+\\.test\\.tsx?",
+            "results": {
+              "path": ".nen/focused/jest-results.json",
+              "format": "assertion-results"
+            }
+          }
         },
         "ui-test": {
           "unsupported": "PROPOSED SEAT -- replace it. nen shu detect wrote this row because the reference pack proposes no command for 'ui-test' on gatsby; nen never invents one. The pack's own reason: No UI or E2E runner of any kind."
@@ -110,10 +136,11 @@
     },
     "targets": {
       "mac-studio-lan": {
+        "nonProduction": true,
         "args": [
           "."
         ],
-        "why": "ANT#2: the Mac Studio's intranet home page, served by the launchd job com.anteikunet.intranet on port 80 of every interface (http://<LAN IP>/). '.' is the checkout nen runs in, so `nen shu deploy --repo <checkout> --target mac-studio-lan --run` lands that checkout's build."
+        "why": "Private non-production home LAN (ANT#2). Builds this checkout and switches the shared Mac Studio dashboard served by com.anteikunet.intranet on port 80 of every interface. The localhost preview on port 4173 is separate."
       }
     },
     "kind": "product",

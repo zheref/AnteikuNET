@@ -1,6 +1,8 @@
 // Adapted from nen v1.0.0 fixtures/gatsby-jest (Gatsby's documented Jest recipe), for TypeScript sources.
 module.exports = {
   watchman: false,
+  // Nested worktrees contain independent copies of the suites and manual mocks.
+  modulePathIgnorePatterns: ["<rootDir>/\\.nen/worktrees/"],
   testEnvironment: "jsdom",
   moduleFileExtensions: ["js", "mjs", "cjs", "jsx", "ts", "tsx", "mts", "json", "node"],
   transform: { "^.+\\.[jt]sx?$": "<rootDir>/jest-preprocess.cjs", "^.+\\.mts$": "<rootDir>/jest-preprocess-mts.cjs" },

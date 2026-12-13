@@ -43,6 +43,7 @@ function motionVariables(): { fallback: string; linear: string } {
 export function cssVariables(): string {
   const motion = motionVariables()
   const shape =
+    `--coffee: 34 19 12;--cream: #fff6e6;--gold: #ffdaa1;--sage: #a4d794;` +
     `--radius-card: ${radii.card}px;--radius-card-hover: ${radii.cardHover}px;` +
     `--radius-card-pressed: ${radii.cardPressed}px;--radius-pill: ${radii.pill}px;` +
     `--glass-blur: ${blur.glass}px;--glass-saturate: ${blur.saturate};`

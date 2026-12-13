@@ -35,7 +35,7 @@ export type AgentState = "running" | "stopped"
 /**
  * The fixed list (ANT#9 AC-5, "Key entities"): a card's id in the catalog
  * (src/data/services.json, its name slugified) mapped to the launchd label
- * `com.zheref.lan.<product>.<service>` that lanctl gives it. Explore Almighty
+ * `com.zheref.lan.<product>.<service>` that lanctl gives it. Almighty
  * and AnteikuNET itself are deliberately absent.
  */
 export const CONTROLLABLE: Readonly<Record<string, string>> = Object.freeze({

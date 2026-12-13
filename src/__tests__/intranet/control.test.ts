@@ -48,9 +48,10 @@ beforeEach(() => {
 afterEach(() => removeDir(home))
 
 describe("the fixed list (AC-5)", () => {
-  it("names only real catalog cards, and never Explore Almighty or the intranet itself", () => {
+  it("names only real catalog cards, and never Almighty or the intranet itself", () => {
     const ids = parseServices(servicesData).map((s) => s.id)
     for (const id of Object.keys(CONTROLLABLE)) expect(ids).toContain(id)
+    expect(CONTROLLABLE).not.toHaveProperty("almighty")
     expect(CONTROLLABLE).not.toHaveProperty("explore-almighty")
     expect(CONTROLLABLE).not.toHaveProperty("anteikunet")
     for (const label of Object.values(CONTROLLABLE)) expect(label).toMatch(/^com\.zheref\.lan\.[a-z-]+\.(web|expo)$/)
