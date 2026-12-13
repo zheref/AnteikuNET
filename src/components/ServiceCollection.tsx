@@ -11,7 +11,7 @@ import ServiceToolbar from "./ServiceToolbar"
 import ControlPanel from "./ControlPanel"
 import ServiceCard, { CardControls } from "./ServiceCard"
 
-export interface ServiceCollectionProps {
+export interface ServiceCollectionProps extends React.PropsWithChildren {
   services: Service[]
   intervalMs?: number
   fetchImpl?: FetchLike
@@ -21,7 +21,7 @@ export interface ServiceCollectionProps {
   apiFetch?: ApiFetch
 }
 
-export interface ServiceCollectionViewProps {
+export interface ServiceCollectionViewProps extends React.PropsWithChildren {
   groups: ServiceGroup[]
   platforms?: ServiceGroup[]
   wan?: boolean
@@ -63,6 +63,7 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
   statuses,
   lastChecked,
   control,
+  children,
 }) => {
   const { t } = useLanguage()
   const defaultGroup = platforms.find(g => g.name === "Web")?.id ?? platforms.find(g => g.name === "Native")?.id ?? ""
@@ -77,6 +78,7 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
       <>
         <Masthead />
         <p className="empty">{t("No services are listed yet.", "Aún no hay servicios.")}</p>
+        {children && <div className="grid">{children}</div>}
       </>
     )
   }
@@ -178,13 +180,14 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
             </ul>
           </section>
         ))}
+        {children}
       </div>
     </>
   )
 }
 
 /** The stateful wrapper: resolves {host}, polls reachability, and hands plain values to the view. */
-const ServiceCollection: React.FC<ServiceCollectionProps> = ({ services, intervalMs, fetchImpl, hostname, apiFetch }) => {
+const ServiceCollection: React.FC<ServiceCollectionProps> = ({ services, intervalMs, fetchImpl, hostname, apiFetch, children }) => {
   const host = usePageHostname(hostname)
   const [wan, setWan] = React.useState(false)
   const secureOrigin = typeof window !== "undefined" && window.location.protocol === "https:"
@@ -226,7 +229,9 @@ const ServiceCollection: React.FC<ServiceCollectionProps> = ({ services, interva
       statuses={statuses}
       lastChecked={lastChecked}
       control={control}
-    />
+    >
+      {children}
+    </ServiceCollectionView>
   )
 }
 

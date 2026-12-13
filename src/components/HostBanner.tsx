@@ -6,15 +6,16 @@ export default function HostBanner() {
   return (
     <aside className="host-banner" aria-labelledby="host-name">
       <div className="host-banner__portrait">
-        <img src="/sergio-daniel.webp" width="1364" height="1303" alt="" />
+        <img src="/sergio-and-edwin.webp" width="512" height="560"
+          alt={t("Sergio and Edwin smiling by a fountain", "Sergio y Edwin sonriendo junto a una fuente")} />
       </div>
       <div className="host-banner__identity" id="host-name">
-        <span>{t("Your host", "Tu anfitrión")}</span>
-        <strong>Sergio Daniel</strong>
+        <span>{t("Your hosts", "Tus anfitriones")}</span>
+        <strong>{t("Sergio & Edwin", "Sergio y Edwin")}</strong>
       </div>
       <p>{t(
-        "I’m a mobile engineer from Medellín. I’ve spent over a decade building iOS and Android apps. Here are a few projects I’m working on.",
-        "Soy ingeniero de software de Medellín. Llevo más de diez años creando apps para iOS y Android. Aquí te comparto algunos de mis proyectos.",
+        "Welcome to our home! We’re Sergio, an engineer, and Edwin, a writer. There’s always room for you at our table. If you’d like to see what we’ve created, just ask!",
+        "¡Te damos la bienvenida a nuestra casa! Somos Sergio, ingeniero, y Edwin, escritor. En nuestra mesa siempre hay un lugar para ti. Si quieres ver lo que hemos creado, ¡avísanos!",
       )}</p>
     </aside>
   )
