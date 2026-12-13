@@ -136,7 +136,6 @@ body {
 .host-banner,
 .toolbar,
 .grid,
-.check-status,
 .footnote,
 .empty,
 .page__main > .control {
@@ -311,6 +310,21 @@ body {
   margin: 0;
   font-size: 1rem;
   font-weight: 500;
+}
+
+/* Reserve the first check's line inside the existing hero, so the grid stays put. */
+.welcome:has(.summary) {
+  padding-bottom: clamp(1.75rem, 5vw - 1.5rem, 4rem);
+}
+
+.welcome__updated {
+  display: block;
+  margin-top: 0.25rem;
+  min-height: 1.5em;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--cream);
+  text-shadow: 0 1px 4px rgb(var(--coffee)), 0 0 10px rgb(var(--coffee));
 }
 
 .summary::before {
@@ -1388,38 +1402,11 @@ body {
   }
 }
 
-.check-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0.125rem 0.375rem;
-  margin-block: 1rem 0;
-  font-size: 0.875rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--page-text-secondary);
-}
-
 .page__main > .control .control__note {
   margin-top: 0.125rem;
   font-size: 0.875rem;
   text-align: center;
   text-wrap: balance;
-}
-
-.check-status span + span::before {
-  content: "·";
-  margin-right: 0.375rem;
-}
-
-@media (max-width: 32rem) {
-  .check-status span + span {
-    flex-basis: 100%;
-    text-align: center;
-  }
-  .check-status span + span::before {
-    content: none;
-  }
 }
 
 .footnote,

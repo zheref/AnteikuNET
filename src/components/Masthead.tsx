@@ -6,10 +6,34 @@ import SchemeToggle from "./SchemeToggle"
 interface MastheadProps {
   summary?: string
   health?: "up" | "down"
+  lastChecked?: Date | null
   children?: React.ReactNode
 }
 
-const Masthead: React.FC<MastheadProps> = ({ summary, health, children }) => {
+// Tick independently of the live region so screen readers only announce status changes.
+function UpdatedAgo({ checked }: { checked: Date }) {
+  const { locale, t } = useLanguage()
+  const relative = React.useMemo(() => new Intl.RelativeTimeFormat(locale), [locale])
+  const [now, setNow] = React.useState(Date.now)
+  React.useEffect(() => {
+    const tick = () => setNow(Date.now())
+    const timer = window.setInterval(tick, 1000)
+    document.addEventListener("visibilitychange", tick)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener("visibilitychange", tick)
+    }
+  }, [])
+  const seconds = Math.floor((now - checked.getTime()) / 1000)
+  const ago = seconds < 5 ? t("just now", "ahora mismo")
+    : seconds < 60 ? relative.format(-seconds, "second")
+    : seconds < 3600 ? relative.format(-Math.floor(seconds / 60), "minute")
+    : seconds < 86400 ? relative.format(-Math.floor(seconds / 3600), "hour")
+    : relative.format(-Math.floor(seconds / 86400), "day")
+  return <time dateTime={checked.toISOString()}>{t("Updated", "Actualizado")} {ago}</time>
+}
+
+const Masthead: React.FC<MastheadProps> = ({ summary, health, lastChecked, children }) => {
   const { language, select, t, locale } = useLanguage()
   const bar = React.useRef<HTMLDivElement>(null)
   const brand = React.useRef<HTMLHeadingElement>(null)
@@ -107,7 +131,12 @@ const Masthead: React.FC<MastheadProps> = ({ summary, health, children }) => {
       <div className="welcome">
         <p className="welcome__date">{date}</p>
         <p className="welcome__title">{t("Welcome home.", "Estás en casa.")}</p>
-        {summary ? <p className="summary" data-health={health} aria-live="polite">{summary}</p> : null}
+        {summary && (
+          <>
+            <p className="summary" data-health={health} aria-live="polite">{summary}</p>
+            <small className="welcome__updated">{lastChecked && <UpdatedAgo checked={lastChecked} />}</small>
+          </>
+        )}
       </div>
     </header>
   )

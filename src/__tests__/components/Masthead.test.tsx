@@ -16,6 +16,23 @@ afterEach(() => {
   jest.restoreAllMocks()
 })
 
+test("the update time follows language changes and ages outside the live summary", () => {
+  jest.useFakeTimers()
+  try {
+    const checked = new Date(Date.now() - 59_000)
+    render(<LanguageProvider><Masthead summary="2 of 2 services up" lastChecked={checked} /></LanguageProvider>)
+    const time = screen.getByText("Updated 59 seconds ago")
+    expect(time).toHaveAttribute("datetime", checked.toISOString())
+    expect(time.closest("[aria-live]")).toBeNull()
+    act(() => { jest.advanceTimersByTime(1000) })
+    expect(time).toHaveTextContent("Updated 1 minute ago")
+    fireEvent.click(screen.getByRole("button", { name: "Español" }))
+    expect(time).toHaveTextContent("Actualizado hace 1 minuto")
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
 test("follows the system until a manual choice, then keeps it through reloads", () => {
   const media = new EventTarget() as MediaQueryList
   window.matchMedia = () => media

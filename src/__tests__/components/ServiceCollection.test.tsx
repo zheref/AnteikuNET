@@ -59,10 +59,8 @@ test("shows up and down per card and a live summary (AC-2)", async () => {
 
   const summary = screen.getByText("2 of 3 services up")
   expect(summary).toHaveAttribute("aria-live", "polite")
-  const status = screen.getByText(/Last checked at/).closest(".check-status")
-  expect(screen.getByRole("complementary").compareDocumentPosition(status!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-  expect(status?.compareDocumentPosition(screen.getByRole("searchbox"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-  expect(screen.getByText(/every 20 seconds/)).toBeInTheDocument()
+  expect(summary.nextElementSibling).toHaveTextContent("Updated just now")
+  expect(screen.queryByText(/Last checked at|Updates every/)).toBeNull()
 })
 
 test("a status change shows on the next check without a reload (AC-3)", async () => {
@@ -75,10 +73,13 @@ test("a status change shows on the next check without a reload (AC-3)", async ()
   await flush()
   expect(screen.getByText("2 of 3 services up")).toBeInTheDocument()
 
+  act(() => { jest.advanceTimersByTime(12_000) })
+  expect(screen.getByText("Updated 12 seconds ago")).toBeInTheDocument()
   jellyfinUp = true
   await act(async () => {
-    jest.advanceTimersByTime(30_000)
+    jest.advanceTimersByTime(18_000)
   })
+  expect(screen.getByText("Updated just now")).toBeInTheDocument()
   expect(screen.getByText("3 of 3 services up")).toBeInTheDocument()
   const jellyfin = screen.getByRole("link", { name: "Jellyfin" }).closest("li") as HTMLElement
   expect(within(jellyfin).getByText("Up")).toBeInTheDocument()
@@ -97,10 +98,10 @@ describe("ServiceCollectionView, from plain values", () => {
   const hrefs = { plex: "http://h:32400/web", router: "http://192.168.1.1/", jellyfin: null }
 
   test("before any check every card reads Checking and the summary counts them", () => {
-    render(<ServiceCollectionView groups={groups} hrefs={hrefs} statuses={{}} lastChecked={null} intervalMs={20_000} />)
+    render(<ServiceCollectionView groups={groups} hrefs={hrefs} statuses={{}} lastChecked={null} />)
     expect(screen.getByText("Checking 3 services")).toBeInTheDocument()
     expect(screen.getAllByText("Checking")).toHaveLength(3)
-    expect(screen.getByText("Checking services…")).toBeInTheDocument()
+    expect(screen.queryByText(/Updated/)).toBeNull()
   })
 
   test("up, down and checking render side by side, with the up count", () => {
@@ -110,7 +111,6 @@ describe("ServiceCollectionView, from plain values", () => {
         hrefs={hrefs}
         statuses={{ plex: "up", router: "down", jellyfin: "checking" }}
         lastChecked={new Date(0)}
-        intervalMs={20_000}
       />,
     )
     expect(screen.getByText("1 of 3 services up")).toBeInTheDocument()
@@ -120,7 +120,7 @@ describe("ServiceCollectionView, from plain values", () => {
   })
 
   test("every section is named by a real h2, the ungrouped one visually hidden (WCAG 1.3.1)", () => {
-    render(<ServiceCollectionView groups={groups} hrefs={hrefs} statuses={{}} lastChecked={null} intervalMs={20_000} />)
+    render(<ServiceCollectionView groups={groups} hrefs={hrefs} statuses={{}} lastChecked={null} />)
     const headings = screen.getAllByRole("heading", { level: 2 })
     expect(headings.map(h => h.textContent)).toEqual(["Media", "Services"])
     expect(headings[1]).toHaveClass("visually-hidden")
@@ -229,7 +229,7 @@ test("the welcome date advances at local midnight", () => {
   jest.useFakeTimers()
   try {
     jest.setSystemTime(new Date(2026, 11, 12, 23, 59, 50))
-    render(<ServiceCollectionView groups={[]} hrefs={{}} statuses={{}} lastChecked={null} intervalMs={20_000} />)
+    render(<ServiceCollectionView groups={[]} hrefs={{}} statuses={{}} lastChecked={null} />)
     expect(screen.getByText("Saturday, December 12")).toBeInTheDocument()
     act(() => { jest.advanceTimersByTime(60_000) })
     expect(screen.getByText("Sunday, December 13")).toBeInTheDocument()

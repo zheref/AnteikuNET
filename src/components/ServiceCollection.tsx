@@ -29,7 +29,6 @@ export interface ServiceCollectionViewProps {
   hrefs: Record<string, string | null>
   statuses: Record<string, Status>
   lastChecked: Date | null
-  intervalMs: number
   /** Service control (ANT#9); without it the collection is view-only. */
   control?: ServiceControl
 }
@@ -54,10 +53,6 @@ function usePageHostname(override: string | null | undefined): string | null {
   return override === undefined ? hostname : override
 }
 
-function formatTime(date: Date, locale: string): string {
-  return date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
-}
-
 /** The collection as plain values: a summary, then the cards, grouped when the data groups them. */
 export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
   groups,
@@ -67,10 +62,9 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
   hrefs,
   statuses,
   lastChecked,
-  intervalMs,
   control,
 }) => {
-  const { t, locale } = useLanguage()
+  const { t } = useLanguage()
   const defaultGroup = platforms.find(g => g.name === "Web")?.id ?? platforms.find(g => g.name === "Native")?.id ?? ""
   const [groupId, setGroupId] = React.useState(defaultGroup)
   const search = React.useRef<HTMLInputElement>(null)
@@ -126,25 +120,13 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
 
   return (
     <>
-      <Masthead summary={summary} health={health}>{unsupported ? null : panel}</Masthead>
+      <Masthead summary={summary} health={health} lastChecked={hasResults ? lastChecked : null}>
+        {unsupported ? null : panel}
+      </Masthead>
       <noscript>
         <p className="footnote">{t("Live status needs JavaScript.", "Activa JavaScript para ver el estado en vivo.")}</p>
       </noscript>
       <HostBanner />
-      {active.length > 0 && (
-        <p className="check-status">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M20 11a8 8 0 1 0-2.3 6.7M20 5v6h-6M12 8v4l3 2" />
-          </svg>
-          {lastChecked ? (
-            <>
-              <span>{t("Last checked at", "Última revisión a las")} <time dateTime={lastChecked.toISOString()}>{formatTime(lastChecked, locale)}</time></span>
-              <span>{t(`Updates every ${Math.round(intervalMs / 1000)} seconds`, `Se actualiza cada ${Math.round(intervalMs / 1000)} segundos`)}</span>
-            </>
-          ) : t("Checking services…", "Verificando servicios…")}
-        </p>
-      )}
       {unsupported ? panel : null}
       <ServiceToolbar
         groups={platforms}
@@ -243,7 +225,6 @@ const ServiceCollection: React.FC<ServiceCollectionProps> = ({ services, interva
       hrefs={hrefs}
       statuses={statuses}
       lastChecked={lastChecked}
-      intervalMs={intervalMs ?? CHECK_INTERVAL_MS}
       control={control}
     />
   )
