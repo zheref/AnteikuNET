@@ -140,7 +140,7 @@
         "args": [
           "."
         ],
-        "why": "Private non-production home LAN (ANT#2). Builds this checkout and switches the shared Mac Studio dashboard served by com.anteikunet.intranet on port 80 of every interface. The localhost preview on port 4173 is separate."
+        "why": "Private non-production home LAN (ANT#2). Builds this checkout and switches the shared Mac Studio dashboard served by com.anteikunet.intranet on HTTPS port 443 with HTTP redirects on port 80. The localhost preview on port 4173 is separate."
       }
     },
     "kind": "product",

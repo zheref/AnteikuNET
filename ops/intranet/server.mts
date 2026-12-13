@@ -13,13 +13,15 @@
  * Paths under /api/ go to the service-control API (ANT#9, api.mts) when one is
  * configured; runServe always configures it, so the live server answers them.
  */
+import { X509Certificate } from "node:crypto"
 import { createReadStream } from "node:fs"
 import { readFile, readdir, realpath, stat } from "node:fs/promises"
 import { createServer } from "node:http"
 import { createServer as createSecureServer } from "node:https"
+import { isIPv4 } from "node:net"
 import { homedir } from "node:os"
 import type { IncomingMessage, Server, ServerResponse } from "node:http"
-import { basename, dirname, extname, join, resolve, sep } from "node:path"
+import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path"
 import { createApi } from "./api.mts"
 import type { ApiHandler } from "./api.mts"
 import { CREDENTIALS_FILE, Credentials } from "./auth.mts"
@@ -282,6 +284,42 @@ export function createStaticServer(options: HandlerOptions): Server {
   })
 }
 
+/** The installed port 80 job can opt into TLS without replacing its system plist. */
+export async function readLanHttps(root: string): Promise<{ ip: string; cert: string; key: string } | null> {
+  let json: string
+  try {
+    json = await readFile(join(dirname(root), "https.json"), "utf8")
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null
+    throw error
+  }
+  const { ip, cert, key } = JSON.parse(json) ?? {}
+  if (!isIPv4(ip) || typeof cert !== "string" || !isAbsolute(cert) || typeof key !== "string" || !isAbsolute(key)) {
+    throw new Error("https.json requires an IPv4 address (ip) and absolute cert and key paths")
+  }
+  return { ip, cert, key }
+}
+
+export function createRedirectServer(ip: string): Server {
+  if (!isIPv4(ip)) throw new Error("invalid HTTPS redirect address")
+  const origin = `https://${ip}`
+  return createServer((req, res) => {
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      plain(res, 405, "Use HTTPS\n", { Allow: "GET, HEAD" })
+      return
+    }
+    // Neither Host nor an absolute or protocol-relative request target can set the destination.
+    const target = req.url ?? "/"
+    if (!target.startsWith("/")) {
+      plain(res, 400, "Bad Request\n")
+      return
+    }
+    const url = new URL(origin + target)
+    res.writeHead(307, { Location: origin + url.pathname + url.search, "Cache-Control": "no-store" })
+    res.end()
+  })
+}
+
 export interface ServeOptions {
   root: string
   host: string
@@ -342,23 +380,38 @@ export async function runServe(
   const log = deps.log ?? ((line: string) => console.log(`${new Date().toISOString()} ${line}`))
   const options = parseServeArgs(argv)
   const root = resolve(options.root)
+  const lan = options.port === 80 && !options.cert && basename(root) === "current" ? await readLanHttps(root) : null
+  const { cert, key } = lan ?? options
+  const port = lan ? 443 : options.port
   const uid = deps.uid ?? process.getuid?.() ?? 0
   const credentials = new Credentials(options.credentials ? resolve(options.credentials) : join(dirname(root), CREDENTIALS_FILE), {
     uid,
     log,
   })
   const api = createApi({ credentials, controller: createController({ uid, home: deps.home ?? homedir() }), log })
-  if (options.key && inside(await realpath(root), await realpath(options.key))) {
+  if (key && inside(await realpath(root), await realpath(key))) {
     throw new Error("serve: keep the TLS private key outside the web root")
   }
-  const server = options.cert && options.key
-    ? createSecureServer({
-        cert: await readFile(options.cert),
-        key: await readFile(options.key),
-      }, createHandler({ root, log, api }))
+  const certificate = cert && key ? await readFile(cert) : null
+  if (lan && certificate && !new X509Certificate(certificate).checkIP(lan.ip)) {
+    throw new Error("https.json address does not match the TLS certificate")
+  }
+  const server = certificate && key
+    ? createSecureServer({ cert: certificate, key: await readFile(key) }, createHandler({ root, log, api }))
     : createStaticServer({ root, log, api })
-  await listen(server, options.host, options.port)
-  log(`serving ${root} on ${options.cert ? "https" : "http"}://${options.host}:${options.port}/`)
+  await listen(server, options.host, port)
+  log(`serving ${root} on ${cert ? "https" : "http"}://${options.host}:${port}/`)
+  if (lan) {
+    const redirect = createRedirectServer(lan.ip)
+    try {
+      await listen(redirect, options.host, options.port)
+    } catch (error) {
+      server.close()
+      throw error
+    }
+    server.once("close", () => redirect.close())
+    log(`redirecting HTTP to https://${lan.ip}/`)
+  }
   // AC-6: say at start whether control can work, and why not, without any value.
   await credentials.current()
   const stop = () => {

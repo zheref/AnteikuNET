@@ -55,9 +55,10 @@ flowchart LR
   same origin when the browser says where it came from. Five failed sign-ins from one address
   within 15 minutes lock that address out for the rest of the window. Both values are compared
   in constant time.
-- The original port 80 listener uses plain HTTP, which sends the password in clear text.
-  Use the [HTTPS listener](../../ops/intranet/README.md#installing-the-dashboard-as-an-app)
-  for sign-in. Its session has a separate cookie name with the Secure flag.
+- On the Mac Studio, port 80 redirects navigation to the
+  [HTTPS dashboard](../../ops/intranet/README.md#installing-the-dashboard-as-an-app)
+  and refuses sign-in requests. HTTPS sessions use a separate cookie name with the Secure
+  flag. Always open the trusted HTTPS address before entering a password.
 
 ## AC-7: what was observed (2026-12-09, Mac Studio, macOS 27)
 

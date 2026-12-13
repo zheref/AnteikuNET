@@ -8,9 +8,11 @@ import {
   REVALIDATE,
   cacheControlFor,
   contentTypeFor,
+  createRedirectServer,
   createStaticServer,
   listen,
   parseServeArgs,
+  readLanHttps,
   resolveRequest,
   runServe,
 } from "../../../ops/intranet/server.mts"
@@ -207,6 +209,38 @@ describe("helpers", () => {
     expect(() => parseServeArgs(["--root"])).toThrow("needs a value")
     expect(() => parseServeArgs(["--port", "99999", "--root", "/x"])).toThrow("invalid --port")
     expect(() => parseServeArgs(["--verbose"])).toThrow("unknown argument")
+  })
+})
+
+describe("installed LAN HTTPS", () => {
+  it("only defaults to HTTP when the optional configuration is absent", async () => {
+    const root = join(base, "current")
+    expect(await readLanHttps(root)).toBeNull()
+    const config = { ip: "192.168.1.81", cert: "/tls/cert.pem", key: "/tls/key.pem" }
+    for (const invalid of [{ ip: "example.org" }, { key: "" }, { cert: "relative" }]) {
+      writeTree(base, { "https.json": JSON.stringify({ ...config, ...invalid }) })
+      await expect(readLanHttps(root)).rejects.toThrow("https.json")
+    }
+    writeTree(base, { "https.json": JSON.stringify(config) })
+    expect(await readLanHttps(root)).toEqual(config)
+  })
+
+  it("redirects navigation to the configured address and never forwards an insecure sign-in", async () => {
+    const redirect = await listen(createRedirectServer("192.168.1.81"), "127.0.0.1", 0)
+    try {
+      const res = await fetchRaw(redirect, "/about/a%20b?q=1", { headers: { Host: "evil.example" } })
+      expect(res.status).toBe(307)
+      expect(res.headers.location).toBe("https://192.168.1.81/about/a%20b?q=1")
+      expect(res.headers["cache-control"]).toBe("no-store")
+      const head = await fetchRaw(redirect, "//evil.example/path", { method: "HEAD" })
+      expect(new URL(String(head.headers.location)).origin).toBe("https://192.168.1.81")
+      expect((await fetchRaw(redirect, "http://evil.example/")).status).toBe(400)
+      const login = await fetchRaw(redirect, "/api/session", { method: "POST" })
+      expect(login.status).toBe(405)
+      expect(login.headers.location).toBeUndefined()
+    } finally {
+      await close(redirect)
+    }
   })
 })
 

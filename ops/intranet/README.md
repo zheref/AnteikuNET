@@ -1,7 +1,7 @@
 # The always-on intranet site (ANT#2)
 
-The Mac Studio serves the built site at `http://<its LAN IP>/` (port 80, every interface) from a
-small Node static server (`server.mts`, Node built-ins only) kept alive by launchd.
+The Mac Studio serves the built site at [https://192.168.1.81/](https://192.168.1.81/).
+One launchd job runs the Node server on port 443 and redirects HTTP visits from port 80.
 
 ## Commands
 
@@ -24,7 +24,7 @@ Run from any checkout of this repository that carries `ops/intranet/`, with Node
 Kagutsuchi reads `deploy.defaultTarget` from `nen/workflow.json`. The default is
 `mac-studio-lan`, the private non-production destination in `nen/contract.json`.
 Invoking it on a clean checkout builds that checkout and switches the shared dashboard
-on port 80. The localhost preview stays separate. This site builds during deployment,
+on HTTPS. The localhost preview stays separate. This site builds during deployment,
 so there is no archive identity to verify beforehand. Check the release commit with
 `pnpm intranet status` after deployment.
 
@@ -42,25 +42,45 @@ Chrome and Edge can open a native confirmation prompt. On iPhone or iPad, follow
 in Safari to add the app to the Home Screen. Safari on macOS Sonoma or later uses **File →
 Add to Dock**. An installed app still needs the home network to load live services.
 
-Use a production build on localhost to preview installation. On the LAN, use HTTPS with
-a certificate trusted on each device and valid for the name or IP address you open.
-The existing port 80 job stays on HTTP. A static deploy alone does not enable TLS.
+Each device must trust the LAN certificate for the address you open. The Mac Studio uses
+the same IP certificate as Almighty. Use a trusted channel to obtain the public intranet
+CA certificate if your device needs it. Never distribute a private key or bypass warnings.
 
-To run a separate HTTPS listener against the deployed release, use the updated server
-and provide PEM certificate and key paths outside the web root. For example, if the
-certificate covers the Mac Studio LAN address, run the following from the checkout.
+### Configuring the boot service
 
-```sh
-node ops/intranet/serve.mts \
-  --root "$HOME/Library/Application Support/AnteikuNET/current" \
-  --host 192.168.1.81 --port 8443 \
-  --cert "$HOME/.config/anteikunet/fullchain.pem" \
-  --key "$HOME/.config/anteikunet/privkey.pem"
+For the installed job serving `current` on port 80, place `https.json` beside `current`
+in the deployment directory. Use an IPv4 address covered by the certificate and absolute
+paths to PEM files outside the releases. Keep the key readable only by the owner.
+
+```json
+{
+  "ip": "192.168.1.81",
+  "cert": "/absolute/path/to/server.crt",
+  "key": "/absolute/path/to/server.key"
+}
 ```
 
-Visit `https://192.168.1.81:8443/` on the devices. This foreground listener stops when
-the process exits. It follows the same release symlink as the HTTP daemon. Keep the private
-key readable only by the service account. The server refuses an incomplete certificate pair.
+The daemon reads this file at startup. When configured, it binds HTTPS on 443 first.
+Port 80 redirects GET and HEAD to the fixed IP and rejects other methods. A missing
+configuration keeps the original HTTP-only behavior for other installations. Invalid
+configuration or an unreadable certificate pair stops startup. Explicit `--cert` and
+`--key` arguments still start a single HTTPS listener.
+
+Refresh the runtime with `pnpm intranet install --scope daemon` when upgrading the server.
+After changing the configuration or renewing the certificate, restart the daemon even if
+the plist is unchanged. On this host, coordinate renewal with Almighty and restart both
+services after rotating the shared files. Verify the new certificate on client devices.
+
+```sh
+sudo launchctl kickstart -k system/com.anteikunet.intranet
+pnpm intranet status
+curl -fsSI http://192.168.1.81/
+curl -fsSI https://192.168.1.81/manifest.webmanifest
+curl -fsSI https://192.168.1.81/sw.js
+```
+
+Expect 307 on the HTTP probe and 200 on both HTTPS requests. Static deployments and
+rollbacks preserve the TLS configuration and require no restart.
 
 The worker serves a retry page if a navigation to the dashboard fails. Only that page and
 its icon are cached. Bump the cache version in `static/sw.js` when changing either asset.
@@ -73,6 +93,7 @@ its icon are cached. Bump the cache version in `static/sw.js` when changing eith
 | `~/Library/Application Support/AnteikuNET/releases/<UTC time>-<commit>/` | one copy of a build per deploy, the last 5 kept (`--keep <n>`) |
 | `~/Library/Application Support/AnteikuNET/releases/<id>.json` | where that build came from (never served) |
 | `~/Library/Application Support/AnteikuNET/runtime/` | the server code launchd runs, copied out of the checkout |
+| `~/Library/Application Support/AnteikuNET/https.json` | optional LAN IP and paths to the TLS certificate and key |
 | `~/Library/Application Support/AnteikuNET/credentials.json` | the dashboard's sign-in for service control: a salted scrypt hash, mode 600 (ANT#9) |
 | `~/Library/LaunchAgents/com.anteikunet.intranet.plist` | the job (agent scope) |
 | `~/Library/Logs/AnteikuNET/server.{out,err}.log` | start-up lines and errors (no per-request log) |
@@ -94,10 +115,10 @@ Content-hashed bundles and `/static/` files that miss in the live release are se
 other kept releases, newest first, so a page loaded just before a deploy can still load its
 bundles. Each deploy keeps at least the previous release on disk (`--keep`, minimum 2).
 
-## Port 80 without root (AS-2, confirmed)
+## Ports 80 and 443 without root (AS-2, confirmed)
 
 macOS 10.14 and later let a non-root process bind ports below 1024 on all interfaces. On the
-Mac Studio (macOS 27.0), a Node process running as the owner (uid 501) bound `0.0.0.0:80` and
+Mac Studio (macOS 27.0), a Node process running as the owner (uid 501) bound ports 80 and 443 and
 answered on the LAN address, so the server never runs as root, in either scope below.
 
 ## Scopes: agent (default) and daemon
@@ -136,8 +157,8 @@ behaviour and the security model. Three things matter for running it:
 
 ## Firewall
 
-The macOS application firewall was off when this was installed, so nothing blocks port 80. If
-it is turned on, allow incoming connections for the Node binary named first in the plist's `ProgramArguments`
+If the macOS application firewall is enabled, allow incoming connections on ports 80 and 443
+for the Node binary named first in the plist's `ProgramArguments`
 (System Settings > Network > Firewall > Options).
 
 ## Tests
