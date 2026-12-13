@@ -29,13 +29,16 @@ export async function checkReachability(
   options.signal?.addEventListener("abort", abort)
   const timer = setTimeout(abort, options.timeoutMs ?? CHECK_TIMEOUT_MS)
   try {
-    await fetchImpl(url, {
+    const localCheck = url.startsWith("/api/reachability/")
+    const response = await fetchImpl(url, {
       mode: "no-cors",
       cache: "no-store",
       credentials: "omit",
-      redirect: "follow",
+      redirect: localCheck ? "error" : "follow",
       signal: controller?.signal,
     })
+    // Only the local helper assigns meaning to the HTTP response code.
+    if (localCheck && (response as Response).status !== 204) return "down"
     return "up"
   } catch {
     return "down"

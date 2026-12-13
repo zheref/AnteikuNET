@@ -211,6 +211,15 @@ describe("helpers", () => {
 })
 
 describe("runServe", () => {
+  it("only selects HTTPS with a certificate and key and rejects keys in the served directory", async () => {
+    expect(() => parseServeArgs(["--root", base, "--cert", "cert.pem"])).toThrow("both --cert and --key")
+    expect(() => parseServeArgs(["--root", base, "--key", "key.pem"])).toThrow("both --cert and --key")
+    const args = ["--root", base, "--key", join(base, "secret.txt"), "--cert", "cert.pem"]
+    expect(parseServeArgs(args).port).toBe(443)
+    expect(parseServeArgs([...args, "--port", "8443"]).port).toBe(8443)
+    await expect(runServe(args)).rejects.toThrow("outside the web root")
+  })
+
   it("binds, logs, and closes on SIGTERM", async () => {
     const handlers: Record<string, () => void> = {}
     const lines: string[] = []

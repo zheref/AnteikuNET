@@ -6,6 +6,7 @@
  *
  *   GET    /api/control                 public: whether control works here, and each
  *                                       controllable service's launchd state
+ *   GET    /api/reachability/<id>       HTTPS dashboard only, 204 if a local HTTP app answers
  *   POST   /api/session                 sign in: {"user", "password"} -> session cookie
  *   DELETE /api/session                 sign out
  *   POST   /api/control/<id>/<action>   start | stop | restart one listed service
@@ -20,13 +21,34 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { isIP } from "node:net"
 import { hostname as osHostname } from "node:os"
+import { TLSSocket } from "node:tls"
 import { Credentials, LoginLimiter, Sessions, sameSecret } from "./auth.mts"
 import type { Controller, Snapshot } from "./control.mts"
 import { isAction } from "./control.mts"
 
 export const COOKIE_NAME = "anteikunet_session"
+const cookieName = (secure: boolean) => secure ? "__Secure-" + COOKIE_NAME : COOKIE_NAME
 export const CSRF_HEADER = "x-csrf-token"
 export const MAX_BODY_BYTES = 4096
+// Only these local HTTP services can be checked from an HTTPS dashboard. Never
+// accept a URL, forward credentials, follow a redirect or relay a response body.
+export const HTTP_PORTS = new Map([
+  ["gymkai", 3048], ["gymkai-expo-go", 8082], ["filo", 3070],
+  ["kro-web", 3080], ["ztyle", 3110], ["swiftcheats", 3120],
+])
+
+export async function localReachable(id: string): Promise<boolean> {
+  const port = HTTP_PORTS.get(id)
+  if (!port) return false
+  try {
+    await fetch(`http://127.0.0.1:${port}/`, {
+      method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(6000),
+    })
+    return true
+  } catch {
+    return false
+  }
+}
 /** A request body that has not arrived by then is dropped (408), so a stalled upload holds nothing. */
 export const BODY_TIMEOUT_MS = 10_000
 /** Sign-ins verified at once, across every client: each one is a scrypt run on the shared thread pool. */
@@ -82,13 +104,12 @@ export function readCookie(header: string | undefined, name: string): string | n
   return null
 }
 
-export function sessionCookie(token: string, maxAgeSeconds: number): string {
-  // No Secure flag: the intranet is plain HTTP on the home network (OQ-1).
-  return `${COOKIE_NAME}=${token}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSeconds}`
+export function sessionCookie(token: string, maxAgeSeconds: number, secure = false): string {
+  return `${cookieName(secure)}=${token}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSeconds}${secure ? "; Secure" : ""}`
 }
 
-export function clearedCookie(): string {
-  return `${COOKIE_NAME}=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0`
+export function clearedCookie(secure = false): string {
+  return sessionCookie("", 0, secure)
 }
 
 /**
@@ -116,7 +137,8 @@ export function sameOrigin(req: IncomingMessage): boolean {
   const origin = req.headers.origin
   if (origin === undefined) return true
   try {
-    return new URL(origin).host === req.headers.host
+    const url = new URL(origin)
+    return url.host === req.headers.host && url.protocol === (req.socket instanceof TLSSocket ? "https:" : "http:")
   } catch {
     return false
   }
@@ -191,7 +213,7 @@ export function createApi(options: ApiOptions): ApiHandler {
   }
 
   function session(req: IncomingMessage) {
-    const token = readCookie(req.headers.cookie, COOKIE_NAME)
+    const token = readCookie(req.headers.cookie, cookieName(req.socket instanceof TLSSocket))
     return { token, session: sessions.get(token) }
   }
 
@@ -234,18 +256,19 @@ export function createApi(options: ApiOptions): ApiHandler {
       throw new HttpError(401, "Wrong user name or password.")
     }
     limiter.succeed(key)
-    const previous = readCookie(req.headers.cookie, COOKIE_NAME)
+    const secure = req.socket instanceof TLSSocket
+    const previous = readCookie(req.headers.cookie, cookieName(secure))
     sessions.delete(previous)
     const { token, session: created } = sessions.create()
     log(`control: signed in from ${key}`)
-    send(res, 200, { signedIn: true, csrf: created.csrf }, { "Set-Cookie": sessionCookie(token, Math.floor(sessions.ttlMs / 1000)) })
+    send(res, 200, { signedIn: true, csrf: created.csrf }, { "Set-Cookie": sessionCookie(token, Math.floor(sessions.ttlMs / 1000), secure) })
   }
 
   async function signOut(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (!sameOrigin(req)) throw new HttpError(403, "Cross-site request refused.")
     const { token } = session(req)
     sessions.delete(token)
-    send(res, 204, null, { "Set-Cookie": clearedCookie() })
+    send(res, 204, null, { "Set-Cookie": clearedCookie(req.socket instanceof TLSSocket) })
   }
 
   async function act(req: IncomingMessage, res: ServerResponse, id: string, action: string): Promise<void> {
@@ -272,6 +295,13 @@ export function createApi(options: ApiOptions): ApiHandler {
     const method = req.method ?? "GET"
     try {
       if (!hostAllowed(String(req.headers.host ?? ""))) throw new HttpError(421, "Unknown host.")
+      if (pathname.startsWith("/api/reachability/") && req.socket instanceof TLSSocket) {
+        const id = pathname.slice("/api/reachability/".length)
+        if (method !== "GET" || !HTTP_PORTS.has(id)) throw new HttpError(404, "Not found.")
+        if (!sameOrigin(req)) throw new HttpError(403, "Cross-site request refused.")
+        send(res, await localReachable(id) ? 204 : 503, null)
+        return
+      }
       if (pathname === "/api/control") {
         if (method !== "GET") throw new HttpError(405, "Method not allowed.", { Allow: "GET" })
         await status(req, res)

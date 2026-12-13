@@ -1,7 +1,7 @@
 # Service collection
 
-The home page lists every service the Mac Studio hosts as a glass card and shows,
-from the visitor's own browser, whether each one answers. Source: ANT#1
+The home page lists every service the Mac Studio hosts as a glass card and shows
+whether each one answers. Source: ANT#1
 (https://github.com/zheref/AnteikuNET/issues/1).
 
 ## Behaviour
@@ -22,6 +22,13 @@ from the visitor's own browser, whether each one answers. Source: ANT#1
 - The café header shows the visitor’s local date and a live summary of all active services.
   Search by name, description, address or port. The group filters and grid/list switch only
   change the visible cards. All active services keep checking in the background.
+- **Install app** opens the browser install prompt when available. Safari shows instructions
+  for adding the dashboard to the Dock or Home Screen. The button disappears in the installed
+  app. The offline screen offers a retry without displaying outdated service status.
+- On HTTPS the dashboard links to its own secure origin. The browser checks other HTTPS
+  services directly. To avoid mixed content, it asks the Mac Studio to check the six local
+  HTTP apps by ID. Each check sends a HEAD request to the fixed loopback port in
+  `ops/intranet/api.mts`. The actual card links continue to open the services themselves.
 - All products includes both platforms. Web includes the dashboard and browser apps.
   Native includes GymKai (Expo Go) and AnteikuTV, even while the TV app is inactive.
   The shared grid keeps groups in data order with screen reader headings for each group.
@@ -41,7 +48,7 @@ flowchart LR
   data[services.json] -->|parseServices at build| page[Home page]
   page --> wrapper[ServiceCollection]
   wrapper -->|resolve host| hrefs[Links]
-  wrapper -->|every 20 s| check[no-cors fetch per service]
+  wrapper -->|every 20 s| check[Direct fetch or same-origin status check]
   check -->|answers / network error or 8 s timeout| status[Up / Down]
   hrefs --> view[ServiceCollectionView]
   status --> view

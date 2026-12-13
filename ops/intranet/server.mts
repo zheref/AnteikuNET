@@ -14,8 +14,9 @@
  * configured; runServe always configures it, so the live server answers them.
  */
 import { createReadStream } from "node:fs"
-import { readdir, realpath, stat } from "node:fs/promises"
+import { readFile, readdir, realpath, stat } from "node:fs/promises"
 import { createServer } from "node:http"
+import { createServer as createSecureServer } from "node:https"
 import { homedir } from "node:os"
 import type { IncomingMessage, Server, ServerResponse } from "node:http"
 import { basename, dirname, extname, join, resolve, sep } from "node:path"
@@ -287,6 +288,8 @@ export interface ServeOptions {
   port: number
   /** The dashboard's credential file; defaults to credentials.json beside --root (the deploy directory). */
   credentials: string | null
+  cert?: string
+  key?: string
 }
 
 export function parseServeArgs(argv: readonly string[]): ServeOptions {
@@ -294,12 +297,14 @@ export function parseServeArgs(argv: readonly string[]): ServeOptions {
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i]
     const value = argv[i + 1]
-    if (flag !== "--root" && flag !== "--host" && flag !== "--port" && flag !== "--credentials") {
+    if (!["--root", "--host", "--port", "--credentials", "--cert", "--key"].includes(flag)) {
       throw new Error(`serve: unknown argument '${flag}'`)
     }
-    if (value === undefined || value.startsWith("--")) throw new Error(`serve: ${flag} needs a value`)
+    if (!value || value.startsWith("--")) throw new Error(`serve: ${flag} needs a value`)
     i++
     if (flag === "--root") options.root = value
+    else if (flag === "--cert") options.cert = value
+    else if (flag === "--key") options.key = value
     else if (flag === "--credentials") options.credentials = value
     else if (flag === "--host") options.host = value
     else {
@@ -309,6 +314,8 @@ export function parseServeArgs(argv: readonly string[]): ServeOptions {
     }
   }
   if (!options.root) throw new Error("serve: --root is required")
+  if (Boolean(options.cert) !== Boolean(options.key)) throw new Error("serve: provide both --cert and --key")
+  if (options.cert && !argv.includes("--port")) options.port = 443
   return options
 }
 
@@ -341,9 +348,17 @@ export async function runServe(
     log,
   })
   const api = createApi({ credentials, controller: createController({ uid, home: deps.home ?? homedir() }), log })
-  const server = createStaticServer({ root, log, api })
+  if (options.key && inside(await realpath(root), await realpath(options.key))) {
+    throw new Error("serve: keep the TLS private key outside the web root")
+  }
+  const server = options.cert && options.key
+    ? createSecureServer({
+        cert: await readFile(options.cert),
+        key: await readFile(options.key),
+      }, createHandler({ root, log, api }))
+    : createStaticServer({ root, log, api })
   await listen(server, options.host, options.port)
-  log(`serving ${root} on http://${options.host}:${options.port}/`)
+  log(`serving ${root} on ${options.cert ? "https" : "http"}://${options.host}:${options.port}/`)
   // AC-6: say at start whether control can work, and why not, without any value.
   await credentials.current()
   const stop = () => {

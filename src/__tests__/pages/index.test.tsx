@@ -48,3 +48,10 @@ test("Web and Native filter the intranet catalog by platform without changing se
   fireEvent.click(screen.getByRole("button", { name: "All products" }))
   expect(names()).toHaveLength(services.length)
 })
+
+test("links the web app manifest, Apple touch icon and favicon", () => {
+  render(<Head {...({} as any)} />)
+  expect(document.querySelector('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest")
+  expect(document.querySelector('link[rel="apple-touch-icon"]')).toHaveAttribute("href", "/apple-touch-icon.png")
+  expect(document.querySelector('link[rel="icon"]')).toHaveAttribute("href", "/favicon.png")
+})

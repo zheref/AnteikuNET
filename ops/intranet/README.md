@@ -35,6 +35,36 @@ the one job under the label `com.anteikunet.intranet` and refreshes the server c
 again after a change to any server module (`server.mts`, `serve.mts`, `api.mts`, `auth.mts`, `control.mts`), or after the Node install that launchd runs
 moves (for example, an nvm upgrade), because the plist records `process.execPath` at install time.
 
+## Installing the dashboard as an app
+
+Open the dashboard in a regular browser window and select **Install app** in the header.
+Chrome and Edge can open a native confirmation prompt. On iPhone or iPad, follow the steps
+in Safari to add the app to the Home Screen. Safari on macOS Sonoma or later uses **File →
+Add to Dock**. An installed app still needs the home network to load live services.
+
+Use a production build on localhost to preview installation. On the LAN, use HTTPS with
+a certificate trusted on each device and valid for the name or IP address you open.
+The existing port 80 job stays on HTTP. A static deploy alone does not enable TLS.
+
+To run a separate HTTPS listener against the deployed release, use the updated server
+and provide PEM certificate and key paths outside the web root. For example, if the
+certificate covers the Mac Studio LAN address, run the following from the checkout.
+
+```sh
+node ops/intranet/serve.mts \
+  --root "$HOME/Library/Application Support/AnteikuNET/current" \
+  --host 192.168.1.81 --port 8443 \
+  --cert "$HOME/.config/anteikunet/fullchain.pem" \
+  --key "$HOME/.config/anteikunet/privkey.pem"
+```
+
+Visit `https://192.168.1.81:8443/` on the devices. This foreground listener stops when
+the process exits. It follows the same release symlink as the HTTP daemon. Keep the private
+key readable only by the service account. The server refuses an incomplete certificate pair.
+
+The worker serves a retry page if a navigation to the dashboard fails. Only that page and
+its icon are cached. Bump the cache version in `static/sw.js` when changing either asset.
+
 ## Where things live
 
 | Path | What |

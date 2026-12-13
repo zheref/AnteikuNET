@@ -6,6 +6,8 @@ import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import {
   COOKIE_NAME,
+  HTTP_PORTS,
+  localReachable,
   MAX_CONCURRENT_SIGN_INS,
   allowedHost,
   clearedCookie,
@@ -14,6 +16,8 @@ import {
   sameOrigin,
   sessionCookie,
 } from "../../../ops/intranet/api.mts"
+import data from "../../data/services.json"
+import { parseServices } from "../../lib/services"
 import { Credentials, LoginLimiter, Sessions, writeCredentials } from "../../../ops/intranet/auth.mts"
 import type { ActResult, Controller, Snapshot } from "../../../ops/intranet/control.mts"
 import { createStaticServer, listen } from "../../../ops/intranet/server.mts"
@@ -424,6 +428,29 @@ describe("Host (DNS rebinding)", () => {
 })
 
 describe("helpers", () => {
+  it("checks only active local HTTP apps, without forwarding redirects", async () => {
+    const expected = parseServices(data).filter(service =>
+      service.active && service.address?.startsWith("http://{host}:"))
+    expect(Object.fromEntries(HTTP_PORTS)).toEqual(Object.fromEntries(expected.map(s => [s.id, s.port])))
+    const request = jest.spyOn(global, "fetch").mockResolvedValueOnce(new Response(null, { status: 302 }))
+      .mockRejectedValueOnce(new Error("offline"))
+    try {
+      expect(await localReachable("http://example.com")).toBe(false)
+      expect(request).not.toHaveBeenCalled()
+      expect(await localReachable("filo")).toBe(true)
+      expect(request).toHaveBeenCalledWith("http://127.0.0.1:3070/", expect.objectContaining({ method: "HEAD", redirect: "manual" }))
+      expect(await localReachable("filo")).toBe(false)
+    } finally {
+      request.mockRestore()
+    }
+  })
+
+  it("keeps secure sessions separate from the HTTP dashboard", () => {
+    expect(sessionCookie("t", 30, true)).toBe(`__Secure-${COOKIE_NAME}=t; Path=/api; HttpOnly; SameSite=Strict; Max-Age=30; Secure`)
+    expect(clearedCookie(true)).toBe(sessionCookie("", 0, true))
+    expect(sameOrigin({ headers: { origin: "https://localhost", host: "localhost" } } as never)).toBe(false)
+  })
+
   it("reads one cookie out of a header", () => {
     expect(readCookie("a=1; anteikunet_session=tok; b=2", COOKIE_NAME)).toBe("tok")
     expect(readCookie("junk; anteikunet_session=", COOKIE_NAME)).toBeNull()

@@ -1,4 +1,5 @@
 import * as React from "react"
+import InstallApp from "./InstallApp"
 
 interface MastheadProps {
   summary?: string
@@ -32,6 +33,7 @@ const Masthead: React.FC<MastheadProps> = ({ summary, health, children }) => {
           </svg>
           Mac Studio
         </span>
+        <InstallApp />
         {children}
       </div>
       <div className="welcome">

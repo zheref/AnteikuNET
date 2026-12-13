@@ -183,16 +183,23 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
 /** The stateful wrapper: resolves {host}, polls reachability, and hands plain values to the view. */
 const ServiceCollection: React.FC<ServiceCollectionProps> = ({ services, intervalMs, fetchImpl, hostname, apiFetch }) => {
   const host = usePageHostname(hostname)
-  const hrefs = React.useMemo(
-    () =>
-      Object.fromEntries(services.map(s => [s.id, s.active && s.address ? resolveAddress(s.address, host) : null])),
-    [services, host],
-  )
+  const secureOrigin = host && typeof window !== "undefined" && window.location.protocol === "https:"
+    ? window.location.origin : null
+  const catalog = React.useMemo(() => services.map(service => {
+    if (!secureOrigin || service.id !== "anteikunet") return service
+    return { ...service, address: secureOrigin + "/", port: Number(new URL(secureOrigin).port) || 443 }
+  }), [services, secureOrigin])
+  const hrefs = React.useMemo(() => Object.fromEntries(catalog.map(s =>
+    [s.id, s.active && s.address ? resolveAddress(s.address, host) : null],
+  )), [catalog, host])
   // Only active entries are status-checked; an inactive one is never fetched.
-  const active = React.useMemo(() => services.filter(s => s.active), [services])
-  const targets = React.useMemo(() => active.map(s => ({ id: s.id, url: hrefs[s.id] })), [active, hrefs])
+  const targets = React.useMemo(() => catalog.filter(s => s.active).map(s => ({
+    id: s.id,
+    // Browsers block insecure fetches from a secure page. Keep the actual links intact.
+    url: secureOrigin && hrefs[s.id]?.startsWith("http:") ? "/api/reachability/" + s.id : hrefs[s.id],
+  })), [catalog, hrefs, secureOrigin])
   const { statuses, lastChecked, recheck } = useServiceStatus(targets, { intervalMs, fetchImpl })
-  const groups = React.useMemo(() => groupServices(services), [services])
+  const groups = React.useMemo(() => groupServices(catalog), [catalog])
   // After an action, re-check reachability at once and again shortly after, as a service
   // takes a few seconds to bind its port (SC-1 bounds the wait at 30 seconds either way).
   const followUps = React.useRef<ReturnType<typeof setTimeout>[]>([])

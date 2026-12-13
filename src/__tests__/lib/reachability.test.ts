@@ -87,3 +87,11 @@ test("an already-aborted signal aborts the request at once", async () => {
   )
   await expect(checkReachability("http://host/", { fetchImpl, signal: caller.signal })).resolves.toBe("down")
 })
+
+test("the same-origin HTTPS status helper must confirm a response from the app", async () => {
+  for (const status of [204, 200, 404, 503]) {
+    const fetchImpl = jest.fn().mockResolvedValue({ status })
+    await expect(checkReachability("/api/reachability/filo", { fetchImpl })).resolves.toBe(status === 204 ? "up" : "down")
+    expect(fetchImpl).toHaveBeenCalledWith("/api/reachability/filo", expect.objectContaining({ redirect: "error", credentials: "omit" }))
+  }
+})
