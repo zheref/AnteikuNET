@@ -11,7 +11,7 @@ export const services = parseServices(servicesData)
 
 const IndexPage: React.FC<PageProps> = () => (
   <Layout>
-    <ServiceCollection services={services} />
+    <ServiceCollection services={services} hostname={servicesData.lanHost} />
   </Layout>
 )
 

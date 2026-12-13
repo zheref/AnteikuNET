@@ -44,12 +44,16 @@ export function cssVariables(): string {
   const motion = motionVariables()
   const shape =
     `--coffee: 34 19 12;--cream: #fff6e6;--gold: #ffdaa1;--sage: #a4d794;` +
+    `--side-inset: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));` +
     `--radius-card: ${radii.card}px;--radius-card-hover: ${radii.cardHover}px;` +
     `--radius-card-pressed: ${radii.cardPressed}px;--radius-pill: ${radii.pill}px;` +
     `--glass-blur: ${blur.glass}px;--glass-saturate: ${blur.saturate};`
   return (
     `:root{color-scheme: light dark;${schemeVariables(light)}${shape}${motion.fallback}}` +
-    `@media (prefers-color-scheme: dark){:root{${schemeVariables(dark)}}}` +
+    `@media (pointer: coarse) and (display-mode: browser){:root{--hero-edge: rgb(var(--coffee));}}` +
+    `@media (prefers-color-scheme: dark){:root:not([data-scheme]){${schemeVariables(dark)}}}` +
+    `:root[data-scheme="light"]{color-scheme: light;}` +
+    `:root[data-scheme="dark"]{color-scheme: dark;${schemeVariables(dark)}}` +
     `@supports (transition-timing-function: linear(0, 1)){:root{${motion.linear}}}`
   )
 }

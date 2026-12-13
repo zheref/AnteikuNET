@@ -1,68 +1,75 @@
 {
-  "$comment": "The AnteikuNET collection. One object per service on the Mac Studio; a rebuild picks up every change (AC-6). address is a full URL; {host} is replaced in the browser with the host the page was opened on, so an entry keeps working if the Mac Studio's LAN address changes (use a literal IP only for a service that does not listen on every interface). icon is a path to an SVG under static/icons/ (starting with '/'), or an absolute http(s) image URL; an emoji or short glyph still renders but is discouraged (UX-6). group is optional. active defaults to true; set it to false for a catalog product that is not served on the intranet yet: it is listed, never linked and never status-checked, and its address may be left out. port is optional: a card's port label is read from the address (80/443 when it names none); an entry with no address may state its port, and an entry with neither shows no web port. A stated port must match the address.",
+  "$comment": "lanHost replaces {host} even in localhost previews. Use a literal address for services on another machine. Optional wan URLs identify public HTTPS counterparts. Service names determine LAN control IDs.",
+  "lanHost": "192.168.1.81",
   "services": [
-    {
-      "name": "AnteikuNET",
-      "icon": "/icons/intranet.svg",
-      "address": "http://{host}/",
-      "description": "Mac Studio dashboard",
-      "group": "Web"
-    },
     {
       "name": "Almighty",
       "icon": "/icons/telescope.svg",
       "address": "https://192.168.1.81:4778/",
       "description": "Watchman · Sign-in required",
-      "group": "Web"
+      "group": "Web",
+      "descriptionEs": "Watchman · Requiere iniciar sesión"
     },
     {
       "name": "GymKai",
-      "icon": "/icons/dumbbell.svg",
+      "icon": "/icons/gymkai.svg",
       "address": "http://{host}:3048/",
-      "description": "GymKai web app",
-      "group": "Web"
+      "description": "Fitness coaching",
+      "group": "Web",
+      "descriptionEs": "Entrenamiento físico",
+      "wan": "https://gymk.ai/"
     },
     {
       "name": "GymKai (Expo Go)",
-      "icon": "/icons/phone.svg",
+      "icon": "/icons/gymkai.svg",
       "address": "http://{host}:8082/",
       "description": "Open in Expo Go on your phone",
-      "group": "Native"
+      "group": "Native",
+      "descriptionEs": "Ábrela con Expo Go en tu celular"
     },
     {
       "name": "Filo",
-      "icon": "/icons/folder.svg",
+      "icon": "/icons/filo.svg",
       "address": "http://{host}:3070/",
-      "description": "Filo web app",
-      "group": "Web"
+      "description": "Barbershop bookings",
+      "group": "Web",
+      "descriptionEs": "Reservas de barbería",
+      "wan": "https://filo.instarti.us/"
     },
     {
       "name": "Kro Web",
-      "icon": "/icons/globe.svg",
+      "icon": "/icons/kro.png",
       "address": "http://{host}:3080/",
-      "description": "Progressive web app",
-      "group": "Web"
+      "description": "Time management",
+      "group": "Web",
+      "descriptionEs": "Gestión del tiempo",
+      "wan": "https://kroapp.com/"
     },
     {
       "name": "Ztyle",
-      "icon": "/icons/hanger.svg",
+      "icon": "/icons/ztyle.svg",
       "address": "http://{host}:3110/",
-      "description": "Ztyle app",
-      "group": "Web"
+      "description": "Wardrobe planner",
+      "group": "Web",
+      "descriptionEs": "Planificador de atuendos",
+      "wan": "https://ztyle.zheref.io/"
     },
     {
       "name": "SwiftCheats",
       "icon": "/icons/book.svg",
       "address": "http://{host}:3120/",
-      "description": "Swift syntax comparisons",
-      "group": "Web"
+      "description": "Swift reference sheets",
+      "group": "Web",
+      "descriptionEs": "Guías rápidas de Swift",
+      "wan": "https://swiftcheats.zheref.dev/"
     },
     {
       "name": "AnteikuTV",
       "icon": "/icons/tv.svg",
       "description": "Apple TV app",
       "group": "Native",
-      "active": false
+      "active": false,
+      "descriptionEs": "App para Apple TV"
     }
   ]
 }

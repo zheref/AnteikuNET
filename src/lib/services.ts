@@ -18,6 +18,8 @@ export interface Service {
    */
   address: string | null
   description: string
+  descriptionEs?: string
+  wan?: string
   group?: string
   /**
    * The TCP port the service listens on: read from the address (80/443 when
@@ -88,6 +90,16 @@ export function parseServices(raw: unknown): Service[] {
     if (entry.active !== undefined && typeof entry.active !== "boolean") {
       throw new Error(`services[${index}].active must be true or false when present`)
     }
+    if (entry.descriptionEs !== undefined && (typeof entry.descriptionEs !== "string" || !entry.descriptionEs.trim())) {
+      throw new Error(`services[${index}].descriptionEs must be a non-empty string`)
+    }
+    if (entry.wan !== undefined) {
+      const wan = entry.wan
+      if (typeof wan !== "string" || !wan.startsWith("https://") || !isValidAddress(wan) ||
+          wan.includes(HOST_TOKEN) || new URL(wan).username || new URL(wan).password) {
+        throw new Error(`services[${index}].wan must be a public HTTPS URL`)
+      }
+    }
     const active = entry.active !== false
     let address: string | null = null
     if (entry.address !== undefined || active) {
@@ -128,6 +140,8 @@ export function parseServices(raw: unknown): Service[] {
       icon: (entry.icon as string).trim(),
       address,
       description: (entry.description as string).trim(),
+      ...(typeof entry.descriptionEs === "string" ? { descriptionEs: entry.descriptionEs.trim() } : {}),
+      ...(typeof entry.wan === "string" ? { wan: entry.wan } : {}),
       ...(typeof entry.group === "string" ? { group: entry.group.trim() } : {}),
       port,
       active,

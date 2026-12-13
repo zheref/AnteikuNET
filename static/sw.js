@@ -1,8 +1,9 @@
-// Only the disconnected screen is stored. Never replay dashboard state or API responses.
-const cacheName = "anteikunet-offline-v1"
+// Only the disconnected screen and local icons are stored. Never replay dashboard state or API responses.
+const cacheName = "anteikunet-offline-v3"
 const offline = "/offline.html"
+const icons = ["/icons/app-192.png", "/apple-touch-icon-180x180.png", "/apple-touch-icon.png"]
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll([offline, "/icons/app-192.png"])))
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll([offline, ...icons])))
 })
 
 self.addEventListener("activate", event => {
@@ -22,7 +23,7 @@ self.addEventListener("fetch", event => {
   if (request.mode === "navigate" && url.pathname === "/") {
     event.respondWith(fetch(request).catch(async () =>
       (await caches.match(offline, { cacheName })) || Response.error()))
-  } else if (request.destination === "image" && url.pathname === "/icons/app-192.png") {
+  } else if (icons.includes(url.pathname)) {
     event.respondWith(fetch(request).catch(async () =>
       (await caches.match(request, { cacheName })) || Response.error()))
   }

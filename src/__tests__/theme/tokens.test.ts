@@ -35,6 +35,13 @@ describe.each([
     expect(contrastRatio(s.textSecondary, s.glassOpaque)).toBeGreaterThanOrEqual(4.5)
   })
 
+  test("port badges have enough contrast on translucent and opaque cards", () => {
+    const surfaces = [s.glassOpaque, ...backdrops(s).flatMap(backdrop => glassOver(s, backdrop))]
+    for (const surface of surfaces) {
+      expect(contrastRatio(s.text, composite(s.rim, surface))).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
   test("page text over every backdrop", () => {
     for (const backdrop of backdrops(s)) {
       expect(contrastRatio(s.pageText, backdrop)).toBeGreaterThanOrEqual(4.5)

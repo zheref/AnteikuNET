@@ -63,18 +63,23 @@ export async function promptForInstall(): Promise<"manual" | "accepted" | "dismi
   }
 }
 
-export function installSteps(agent: string, touchPoints: number): string[] {
+export function installSteps(agent: string, touchPoints: number, language: "en" | "es" = "en"): string[] {
   if (/iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && touchPoints > 1)) {
+    if (language === "es") return ["Abre esta página en Safari y toca Compartir.", "Elige Agregar a inicio.", "Activa Abrir como app web si aparece y toca Agregar."]
     return ["Open this page in Safari and tap Share.", "Choose Add to Home Screen.", "Turn on Open as Web App if shown, then tap Add."]
   }
   if (/Android/.test(agent)) {
+    if (language === "es") return ["Abre esta página en Chrome y toca el menú ⋮.", "Elige Agregar a la pantalla principal y luego Instalar.", "Toca Instalar para confirmar."]
     return ["Open this page in Chrome and tap the ⋮ menu.", "Choose Add to Home screen, then Install.", "Tap Install to confirm."]
   }
   if (/Edg\//.test(agent)) {
+    if (language === "es") return ["En Edge, abre el menú … y elige Aplicaciones.", "Elige Instalar AnteikuNET o Instalar este sitio como aplicación.", "Selecciona Instalar para confirmar."]
     return ["In Edge, open the … menu and choose Apps.", "Choose Install AnteikuNET or Install this site as an app.", "Select Install to confirm."]
   }
   if (/Macintosh/.test(agent) && !/Chrome\//.test(agent)) {
+    if (language === "es") return ["Abre esta página en Safari en macOS Sonoma o posterior.", "Elige Archivo → Agregar al Dock.", "Selecciona Agregar para confirmar."]
     return ["Open this page in Safari on macOS Sonoma or later.", "Choose File → Add to Dock.", "Select Add to confirm."]
   }
+  if (language === "es") return ["Abre esta página en Chrome.", "Haz clic en el icono de instalación de la barra de direcciones o elige Instalar página como aplicación en el menú ⋮.", "Selecciona Instalar para confirmar."]
   return ["Open this page in Chrome.", "Click the install icon in the address bar or choose Cast, save, and share → Install page as app from the ⋮ menu.", "Select Install to confirm."]
 }

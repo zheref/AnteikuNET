@@ -31,7 +31,8 @@ export function useServiceStatus(
   const intervalMs = options.intervalMs ?? CHECK_INTERVAL_MS
   const fetchImpl = options.fetchImpl
   const key = targets.map(t => `${t.id}=${t.url ?? ""}`).join("|")
-  const [snapshot, setSnapshot] = React.useState<StatusSnapshot>(() => ({
+  const [snapshot, setSnapshot] = React.useState<StatusSnapshot & { key: string }>(() => ({
+    key,
     statuses: Object.fromEntries(targets.map(t => [t.id, "checking" as Status])),
     lastChecked: null,
   }))
@@ -54,7 +55,8 @@ export function useServiceStatus(
           if (cancelled || (shown[target.id] ?? 0) > thisRun) return
           shown[target.id] = thisRun
           setSnapshot(previous => ({
-            statuses: { ...previous.statuses, [target.id]: status },
+            key,
+            statuses: { ...(previous.key === key ? previous.statuses : {}), [target.id]: status },
             lastChecked: new Date(),
           }))
         })
@@ -78,5 +80,6 @@ export function useServiceStatus(
     // `key` stands for `targets`: it changes exactly when an id or url does.
   }, [key, intervalMs, fetchImpl])
 
-  return { ...snapshot, recheck }
+  return snapshot.key === key ? { statuses: snapshot.statuses, lastChecked: snapshot.lastChecked, recheck }
+    : { statuses: {}, lastChecked: null, recheck }
 }

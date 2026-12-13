@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <!-- Filo's Lucide Scissors mark, see lucide-LICENSE.txt -->
+  <rect width="40" height="40" fill="#101311"/>
+  <g transform="translate(8 8)" fill="none" stroke="#d6b67c" stroke-width="1.5" stroke-linecap="round">
+    <circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>
+    <path d="M8.12 8.12 12 12M20 4 8.12 15.88M14.8 14.8 20 20"/>
+  </g>
+</svg>

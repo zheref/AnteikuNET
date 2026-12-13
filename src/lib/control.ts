@@ -159,3 +159,25 @@ const DONE: Record<ControlAction, Record<AgentState, string>> = {
 export function resultMessage(action: ControlAction, state: AgentState): string {
   return DONE[action][state]
 }
+
+const spanishMessages: Record<string, string> = {
+  "Wrong user name or password.": "El usuario o la contraseña son incorrectos.",
+  "Too many failed sign-ins. Try again later.": "Demasiados intentos fallidos. Inténtalo más tarde.",
+  "Too many sign-ins at once. Try again shortly.": "Hay demasiados intentos simultáneos. Vuelve a intentarlo en un momento.",
+  "This browser cannot reach the server.": "El navegador no puede conectarse al servidor.",
+  "The server did not answer. Try again.": "El servidor no respondió. Vuelve a intentarlo.",
+  "Sign in to control services.": "Inicia sesión para administrar los servicios.",
+  "Missing or stale CSRF token. Reload the page.": "La sesión venció. Vuelve a cargar la página.",
+  "Cross-site request refused.": "Se rechazó la solicitud desde otro sitio.",
+  "Started.": "Servicio iniciado.",
+  "Stopped.": "Servicio detenido.",
+  "Restarted.": "Servicio reiniciado.",
+  "Asked to start; not running yet.": "Inicio solicitado. El servicio aún no está activo.",
+  "Asked to stop; still running.": "Detención solicitada. El servicio sigue activo.",
+  "Asked to restart; not running yet.": "Reinicio solicitado. El servicio aún no está activo.",
+}
+
+export function spanishControlMessage(message: string): string {
+  if (!message) return ""
+  return spanishMessages[message] ?? "No se pudo completar la solicitud. Vuelve a intentarlo."
+}

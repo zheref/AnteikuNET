@@ -24,7 +24,7 @@ test("before the host is known the card shows its name without a broken link", (
   expect(screen.getByText("…:32400")).toBeInTheDocument()
   expect(screen.queryByText(/\{host\}/)).toBeNull()
   expect(screen.getByText("Checking")).toBeInTheDocument()
-  expect(screen.getByText("Port 32400")).toHaveClass("card__port")
+  expect(screen.getByTitle("Port 32400")).toHaveClass("card__port")
   // A real space separates the port from the address, so they never read as one word.
   expect(document.querySelector(".card__address")?.textContent).toBe("Port 32400 …:32400")
 })
@@ -54,7 +54,7 @@ test("an inactive entry is listed with no link and a not-served pill, whatever s
   expect(document.querySelector(".card__address-text")).toBeNull()
   expect(screen.getByText("Not served yet")).toBeInTheDocument()
   expect(screen.getByRole("listitem")).toHaveAttribute("data-status", "inactive")
-  expect(screen.getByText("Port 3080")).toHaveClass("card__port")
+  expect(screen.getByTitle("Port 3080")).toHaveClass("card__port")
 })
 
 test("an entry with no web service says it has no port", () => {

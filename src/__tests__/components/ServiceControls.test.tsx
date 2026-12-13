@@ -73,7 +73,7 @@ function fakeServer() {
 
 const services = parseServices({
   services: [
-    { name: "Filo", icon: "📁", address: "http://{host}:3070/", description: "Filo web app." },
+    { name: "Filo", icon: "📁", address: "http://{host}:3070/", wan: "https://filo.instarti.us/", description: "Filo web app." },
     { name: "Almighty", icon: "🔭", address: "http://{host}:4777/", description: "Not controllable." },
     { name: "Later", icon: "⏳", description: "Not served yet.", active: false },
   ],
@@ -306,4 +306,21 @@ test("dismissing the sign-in dialog returns focus and clears the password", asyn
   expect(screen.getByRole("button", { name: "Sign in" })).toHaveFocus()
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }))
   expect(screen.getByLabelText("Password")).toHaveValue("")
+})
+
+test("WAN checks only public URLs and never offers LAN actions to a signed-in owner", async () => {
+  const { fetchImpl } = await renderCollection()
+  await signInAs()
+  expect(fetchImpl).not.toHaveBeenCalledWith("https://filo.instarti.us/", expect.anything())
+  fetchImpl.mockClear()
+  fireEvent.click(screen.getByRole("button", { name: "WAN" }))
+  expect(within(card("Filo")).getByText("Checking")).toBeInTheDocument()
+  await flush()
+  expect(fetchImpl).toHaveBeenCalledTimes(1)
+  expect(fetchImpl).toHaveBeenCalledWith("https://filo.instarti.us/", expect.objectContaining({ credentials: "omit" }))
+  expect(within(card("Filo")).queryByRole("button")).toBeNull()
+  expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole("button", { name: "LAN" }))
+  await flush()
+  expect(within(card("Filo")).getByRole("button", { name: "Stop Filo" })).toBeInTheDocument()
 })

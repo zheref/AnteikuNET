@@ -9,6 +9,16 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@media (any-pointer: fine) {
+  *,
+  *::before,
+  *::after {
+    cursor: default;
+  }
 }
 
 html {
@@ -99,12 +109,37 @@ body {
   padding-bottom: max(2.5rem, env(safe-area-inset-bottom));
 }
 
+/* Blend into browser-owned status bars where the page cannot draw under them. */
+@media (pointer: coarse) and (display-mode: browser) {
+  body {
+    background: rgb(var(--coffee));
+  }
+
+  .page {
+    background: var(--color-base);
+  }
+}
+
+/* Put the host after the catalog on phones, including landscape phones. */
+@media (pointer: coarse) and (max-width: 599px),
+  (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .page__main {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .host-banner {
+    order: 1;
+  }
+}
+
+.host-banner,
 .toolbar,
 .grid,
 .footnote,
 .empty,
 .page__main > .control {
-  width: min(72rem, 100% - 2rem);
+  width: min(72rem, 100% - 2rem - 2 * var(--side-inset));
   margin-inline: auto;
 }
 
@@ -113,6 +148,9 @@ body {
 .masthead {
   position: relative;
   z-index: 2;
+  /* Keep the photo full bleed while insetting only its foreground. */
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
   color: var(--cream);
   background: rgb(var(--coffee));
   isolation: isolate;
@@ -124,12 +162,13 @@ body {
   z-index: -1;
   inset: 0;
   background:
-    linear-gradient(rgb(var(--coffee) / 0.8), rgb(var(--coffee) / 0.52) 15%, transparent 34%, transparent 75%, rgb(var(--coffee) / 0.22)),
+    linear-gradient(var(--hero-edge, rgb(var(--coffee) / 0.8)), rgb(var(--coffee) / 0.52) 15%, transparent 34%, transparent 75%, rgb(var(--coffee) / 0.22)),
     radial-gradient(ellipse 29% 82% at 50% 57%, rgb(var(--coffee) / 0.68) 28%, transparent 95%),
     url("/cafe.webp") center 45% / cover;
 }
 
 .masthead__bar,
+.masthead__actions,
 .brand,
 .host {
   display: flex;
@@ -139,15 +178,53 @@ body {
 .masthead__bar {
   position: relative;
   gap: 1.25rem;
-  margin: auto;
-  padding: 1.25rem clamp(1rem, 4vw, 4rem) 0;
+  margin-inline: clamp(1rem, 4vw, 4rem);
+  padding-top: 1.25rem;
   min-height: 4rem;
   flex-wrap: wrap;
   text-shadow: 0 1px 5px rgb(var(--coffee));
 }
 
+.masthead__actions {
+  flex: none;
+  width: max-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: inherit;
+}
+
+.masthead__bar[data-compact="true"] .masthead__actions {
+  margin-inline: auto;
+}
+
+.masthead__actions[aria-hidden="true"] {
+  position: absolute;
+  top: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.masthead__action {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius-pill);
+  padding: 0;
+  border: none;
+}
+
+.masthead .masthead__more[aria-expanded="true"] {
+  background: var(--cream);
+  color: rgb(var(--coffee));
+}
+
 .brand {
   margin: 0 auto 0 0;
+  flex: none;
   overflow-wrap: anywhere;
   gap: 0.55rem;
   font-size: 1.4rem;
@@ -217,6 +294,86 @@ body {
   background: var(--sage);
 }
 
+/* Host and language */
+.languages {
+  display: flex;
+  background: rgb(var(--coffee) / 0.62);
+  box-shadow: inset 0 0 0 1px var(--glass-highlight);
+  border-radius: var(--radius-pill);
+  padding: 0.1875rem;
+}
+
+.languages button {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: 650 0.8125rem system-ui, sans-serif;
+  border-radius: inherit;
+  min-height: 2.375rem;
+  min-width: 2.75rem;
+}
+
+.languages button[aria-pressed="true"] {
+  background: var(--cream);
+  color: rgb(var(--coffee));
+}
+
+.masthead__action:focus-visible,
+.languages button:focus-visible {
+  outline: 2px solid var(--cream);
+  outline-offset: 2px;
+}
+
+.host-banner {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+  padding: 1.125rem 1.625rem;
+}
+
+.host-banner__portrait {
+  flex: none;
+  width: 4.625rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 0 0 3px var(--glass-rim);
+}
+
+.host-banner__portrait img {
+  display: block;
+  width: 150%;
+  height: auto;
+  margin-left: -20%;
+}
+
+.host-banner__identity {
+  display: grid;
+  flex: none;
+}
+
+.host-banner__identity span {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+}
+
+.host-banner__identity strong {
+  font: 500 1.875rem/1.25 "Iowan Old Style", Georgia, ui-serif, serif;
+  letter-spacing: -0.035em;
+}
+
+.host-banner p {
+  margin: 0 0 0 0.75rem;
+  padding-inline: 2rem 1rem;
+  border-left: 1px solid var(--glass-rim);
+  color: var(--text-secondary);
+  text-wrap: pretty;
+}
+
 /* ---- Collection toolbar ------------------------------------------------- */
 
 .toolbar,
@@ -230,14 +387,32 @@ body {
 .toolbar {
   flex-wrap: wrap;
   gap: 0.875rem;
-  margin-block: 2rem 1.375rem;
+  margin-block: 1.375rem;
 }
 
 .filters {
   margin-right: auto;
-  flex-wrap: wrap;
-  overflow-wrap: anywhere;
+  gap: 0.875rem;
+  max-width: 100%;
+}
+
+.segments {
+  display: flex;
   gap: 0.25rem;
+  align-items: center;
+}
+
+.filters::before {
+  content: "";
+  height: 1.5rem;
+  width: 1px;
+  background: var(--page-text-secondary);
+  opacity: 0.35;
+  order: 1;
+}
+
+.segments:last-child {
+  order: 2;
 }
 
 .toolbar button {
@@ -253,7 +428,6 @@ body {
   background: transparent;
   border: none;
   border-radius: var(--radius-pill);
-  cursor: pointer;
   transition: background-color var(--motion-effectsDefault-duration) var(--motion-effectsDefault);
 }
 
@@ -341,8 +515,43 @@ body {
     gap: 0.875rem;
   }
 
+  .host-banner {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    padding: 1rem 1.25rem;
+    margin-top: 1.25rem;
+    gap: 0.75rem 1rem;
+  }
+
+  .host-banner__portrait {
+    width: 3.5rem;
+  }
+
+  .host-banner__identity strong {
+    font-size: 1.625rem;
+  }
+
+  .host-banner p {
+    grid-column: 1 / -1;
+    padding: 0;
+    border: 0;
+    margin: 0;
+    font-size: 0.9375rem;
+  }
+
   .filters {
     width: 100%;
+    gap: 0.625rem;
+  }
+
+  .segments {
+    flex: 1;
+  }
+
+  .segments button[aria-pressed] {
+    min-width: 0;
+    padding-inline: 0.375rem;
+    font-size: 0.875rem;
   }
 
   .filters button {
@@ -356,7 +565,7 @@ body {
 
   .masthead::before {
     background:
-      linear-gradient(rgb(var(--coffee) / 0.63), rgb(var(--coffee) / 0.53)),
+      linear-gradient(var(--hero-edge, rgb(var(--coffee) / 0.63)), rgb(var(--coffee) / 0.62) 12%, rgb(var(--coffee) / 0.53)),
       url("/cafe.webp") left center / cover;
   }
 
@@ -375,8 +584,9 @@ body {
     width: min(6vw, 2rem);
   }
 
-  .host {
-    display: none;
+  .masthead__bar:not([data-compact]) .masthead__actions {
+    position: absolute;
+    visibility: hidden;
   }
 }
 
@@ -397,6 +607,10 @@ body {
   align-items: center;
   gap: 1.25rem 0.875rem;
   padding: 1.25rem;
+}
+
+.card,
+.host-banner {
   border-radius: var(--radius-card);
   background:
     linear-gradient(180deg, var(--glass-highlight), transparent 42%),
@@ -408,6 +622,9 @@ body {
     0 6px 18px -8px rgb(var(--shadow-color) / 0.14);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+}
+
+.card {
   transition:
     transform var(--motion-spatialFast-duration) var(--motion-spatialFast),
     border-radius var(--motion-spatialDefault-duration) var(--motion-spatialDefault),
@@ -474,6 +691,7 @@ body {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  border-radius: inherit;
 }
 
 .card__arrow {
@@ -519,7 +737,7 @@ body {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.5rem 0.375rem;
 }
 
 .card__footer {
@@ -537,13 +755,26 @@ body {
 }
 
 .card__port {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  padding: 0.25rem 0.5625rem;
+  border-radius: var(--radius-pill);
+  background: var(--glass-rim);
   color: var(--text);
-  font-weight: 550;
+  font-weight: 650;
+  line-height: 1.4;
 }
 
 .card__address-text {
-  padding-left: 0.5rem;
-  border-left: 1px solid var(--glass-rim);
+  /* Receive selection gestures above the full-card link. */
+  position: relative;
+  z-index: 1;
+  -webkit-user-select: text;
+  user-select: text;
+  font-family: "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.78125rem;
+  letter-spacing: -0.025em;
 }
 
 .card__description {
@@ -625,7 +856,6 @@ body {
   font: inherit;
   font-size: 0.9375rem;
   font-weight: 650;
-  cursor: pointer;
   transition: transform var(--motion-spatialFast-duration) var(--motion-spatialFast);
 }
 
@@ -672,6 +902,7 @@ body {
   color: var(--page-text-secondary);
 }
 
+.masthead .masthead__action,
 .masthead .control > .control__button,
 .masthead .install__trigger {
   background: rgb(var(--coffee) / 0.62);
@@ -752,7 +983,6 @@ body {
   border-radius: 50%;
   background: transparent;
   color: var(--text-secondary);
-  cursor: pointer;
 }
 
 .install__close:hover {
@@ -792,12 +1022,6 @@ body {
 }
 
 @media (max-width: 30rem) {
-  .install__trigger {
-    padding-inline: 0.5rem;
-  }
-  .install__suffix {
-    display: none;
-  }
   .masthead__bar {
     gap: 0.5rem;
   }
@@ -807,9 +1031,79 @@ body {
   }
 }
 
-@media (max-width: 23.375rem) {
+.control__icon {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .masthead__actions {
+    column-gap: 0.5rem;
+  }
+
+  .masthead .control > .control__button,
+  .masthead .install__trigger {
+    padding-inline: 0.625rem;
+  }
+
+  .install__suffix {
+    display: none;
+  }
+}
+
+@media (max-width: 36rem) {
+  .masthead__bar,
+  .masthead__actions {
+    column-gap: 0.375rem;
+  }
+
+  .host {
+    gap: 0.25rem;
+    font-size: 0.8125rem;
+  }
+
+  .masthead .control > .control__button {
+    width: 2.75rem;
+    display: grid;
+    place-items: center;
+  }
+
+  .control__icon {
+    display: block;
+  }
+
+  .masthead .control > .control__button > span,
   .install__trigger > span {
     display: none;
+  }
+}
+
+@media (max-width: 23.75rem) {
+  .masthead__bar {
+    margin-inline: 0.5rem;
+  }
+
+  .masthead__actions {
+    column-gap: 0.25rem;
+  }
+
+  .brand {
+    font-size: 1.0625rem;
+  }
+
+  .languages button {
+    min-width: 2.375rem;
+  }
+
+  .host {
+    font-size: 0.75rem;
+  }
+
+  .host svg {
+    display: none;
+  }
+
+  .filters {
+    gap: 0.375rem;
   }
 }
 
@@ -1111,6 +1405,7 @@ body {
     display: none;
   }
 
+  .host-banner,
   .card,
   .card:hover,
   .card:focus-within,
@@ -1140,6 +1435,7 @@ body {
 
   .search,
   .views,
+  .masthead .masthead__action,
   .masthead .install__trigger,
   .masthead .control > .control__button {
     background: var(--glass-fill-opaque);
@@ -1170,6 +1466,7 @@ body {
     color: inherit;
   }
 
+  .host-banner,
   .card,
   .card:hover,
   .card:focus-within,
@@ -1188,12 +1485,14 @@ body {
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .card,
+  .host-banner,
   .notice,
   .search,
   .views {
     background: var(--glass-fill-opaque);
   }
 
+  .masthead .masthead__action,
   .masthead .install__trigger,
   .masthead .control > .control__button {
     background: rgb(var(--coffee));
@@ -1224,7 +1523,9 @@ body {
 
   .search,
   .toolbar button,
+  .masthead .masthead__action,
   .card,
+  .host-banner,
   .notice,
   .summary,
   .control,

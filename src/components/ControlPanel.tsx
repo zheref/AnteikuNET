@@ -1,5 +1,6 @@
 import * as React from "react"
-import type { ControlStatus } from "../lib/control"
+import { useLanguage } from "./Language"
+import { spanishControlMessage, type ControlStatus } from "../lib/control"
 
 export interface ControlPanelProps {
   status: ControlStatus | null
@@ -21,6 +22,7 @@ export interface ControlPanelProps {
  * out, and after Cancel or signing out it moves to Sign in.
  */
 const ControlPanel: React.FC<ControlPanelProps> = ({ status, signingIn, signInError, onSignIn, onSignOut, onDismissError }) => {
+  const { t } = useLanguage()
   const [open, setOpen] = React.useState(false)
   const [user, setUser] = React.useState("")
   const [password, setPassword] = React.useState("")
@@ -74,27 +76,37 @@ const ControlPanel: React.FC<ControlPanelProps> = ({ status, signingIn, signInEr
   }
 
   const note = !ready
-    ? status.reason
+    ? t(status.reason ?? "", !status.supported ? "Este servidor no permite administrar los servicios."
+      : !status.credentialsReady ? "No hay credenciales configuradas para este panel."
+      : "No se pueden administrar los servicios en este momento.")
     : status.signedIn
-      ? "Signed in. Start, stop or restart a service from its card."
-      : "Sign in to start, stop or restart services."
+      ? t("Signed in. Start, stop or restart a service from its card.", "Sesión iniciada. Puedes administrar los servicios desde sus tarjetas.")
+      : t("Sign in to start, stop or restart services.", "Inicia sesión para iniciar, detener o reiniciar los servicios.")
   const errorId = "control-error"
 
   return (
     <section className="control" aria-labelledby="control-title">
       <h2 className="visually-hidden" id="control-title">
-        Service controls
+        {t("Service controls", "Administración de servicios")}
       </h2>
       <p className={ready ? "control__note visually-hidden" : "control__note"} role="status">
         {note}
       </p>
       {status.signedIn ? (
-        <button ref={signOutButton} type="button" className="control__button" onClick={() => void signOut()}>
-          Sign out
+        <button aria-label={t("Sign out", "Cerrar sesión")} ref={signOutButton} type="button" className="control__button" onClick={() => void signOut()}>
+          <span>{t("Sign out", "Cerrar sesión")}</span>
+          <svg className="control__icon" width="20" height="20" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M10 12h11m-5-5 5 5-5 5M11 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6" />
+          </svg>
         </button>
       ) : ready && !open ? (
-        <button ref={signInButton} type="button" className="control__button" title={note ?? undefined} onClick={openForm}>
-          Sign in
+        <button aria-label={t("Sign in", "Iniciar sesión")} ref={signInButton} type="button" className="control__button" title={note ?? undefined} onClick={openForm}>
+          <span>{t("Sign in", "Iniciar sesión")}</span>
+          <svg className="control__icon" width="20" height="20" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 12h12m-5-5 5 5-5 5M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5" />
+          </svg>
         </button>
       ) : null}
       {showForm ? (
@@ -108,12 +120,12 @@ const ControlPanel: React.FC<ControlPanelProps> = ({ status, signingIn, signInEr
           }}
         >
           <form className="control__form" onSubmit={event => void submit(event)} aria-describedby="control-hint">
-            <strong id="sign-in-title">Sign in to manage services</strong>
+            <strong id="sign-in-title">{t("Sign in to manage services", "Inicia sesión para administrar los servicios")}</strong>
             <p className="control__hint" id="control-hint">
-              Use your AnteikuNET credentials. Almighty has a separate sign-in.
+              {t("Use your AnteikuNET credentials. Almighty has a separate sign-in.", "Usa tus credenciales de AnteikuNET. Almighty tiene su propio inicio de sesión.")}
             </p>
             <label className="control__field">
-              <span>User name</span>
+              <span>{t("User name", "Usuario")}</span>
               <input
                 ref={userField}
                 name="username"
@@ -128,7 +140,7 @@ const ControlPanel: React.FC<ControlPanelProps> = ({ status, signingIn, signInEr
               />
             </label>
             <label className="control__field">
-              <span>Password</span>
+              <span>{t("Password", "Contraseña")}</span>
               <input
                 name="password"
                 type="password"
@@ -142,15 +154,15 @@ const ControlPanel: React.FC<ControlPanelProps> = ({ status, signingIn, signInEr
             </label>
             {signInError ? (
               <p className="control__error" role="alert" id={errorId}>
-                {signInError}
+                {t(signInError, spanishControlMessage(signInError))}
               </p>
             ) : null}
             <div className="control__actions">
               <button type="submit" className="control__button control__button--primary" aria-disabled={signingIn || undefined}>
-                {signingIn ? "Signing in…" : "Sign in"}
+                {signingIn ? t("Signing in…", "Iniciando sesión…") : t("Sign in", "Iniciar sesión")}
               </button>
               <button type="button" className="control__button" onClick={cancel}>
-                Cancel
+                {t("Cancel", "Cancelar")}
               </button>
             </div>
           </form>

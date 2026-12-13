@@ -26,7 +26,7 @@ test("each service is a card with name, icon, address, description and a link th
   expect(within(plex).getByRole("link", { name: "Plex" })).toHaveAttribute("href", "http://localhost:32400/web")
   expect(within(plex).getByText("localhost:32400/web")).toBeInTheDocument()
   expect(within(plex).getByText("Media server")).toBeInTheDocument()
-  expect(within(plex).getByText("Port 32400")).toBeInTheDocument()
+  expect(within(plex).getByTitle("Port 32400")).toBeInTheDocument()
   expect(within(plex).getByText("🎬")).toHaveAttribute("aria-hidden", "true")
 
   const router = screen.getByRole("link", { name: "Router" }).closest("li") as HTMLElement
@@ -142,7 +142,7 @@ test("an inactive entry is listed but never linked and never status-checked", as
   })
   const fetchImpl = jest.fn(() => Promise.resolve())
   render(<ServiceCollection services={withInactive} fetchImpl={fetchImpl} />)
-  expect(screen.getByText("Checking 1 services · 2 not served yet")).toBeInTheDocument()
+  expect(screen.getByText("Checking 1 service · 2 not served yet")).toBeInTheDocument()
   await flush()
 
   expect(fetchImpl).toHaveBeenCalledTimes(1)
@@ -154,7 +154,7 @@ test("an inactive entry is listed but never linked and never status-checked", as
     expect(card).toHaveAttribute("data-status", "inactive")
     expect(within(card).getByText("Not served yet")).toBeInTheDocument()
   }
-  expect(screen.getByText("1 of 1 services up · 2 not served yet")).toBeInTheDocument()
+  expect(screen.getByText("1 of 1 service up · 2 not served yet")).toBeInTheDocument()
 })
 
 test("search finds an inactive product by its displayed address without linking or polling it", async () => {

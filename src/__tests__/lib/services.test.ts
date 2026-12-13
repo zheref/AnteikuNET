@@ -32,7 +32,7 @@ describe("parseServices", () => {
     const services = parseServices(servicesData)
     const byName = Object.fromEntries(services.map(s => [s.name, s]))
     expect(services.some(s => /^Example /.test(s.name))).toBe(false)
-    expect(byName["AnteikuNET"]).toMatchObject({ active: true, address: "http://{host}/" })
+    expect(byName.AnteikuNET).toBeUndefined()
     // watchman binds one LAN address only, so its entry names that address rather than {host}.
     expect(byName.Almighty).toMatchObject({ active: true, address: "https://192.168.1.81:4778/" })
     expect(byName["GymKai"]).toMatchObject({ active: true, address: "http://{host}:3048/" })
@@ -43,14 +43,13 @@ describe("parseServices", () => {
     expect(byName["SwiftCheats"]).toMatchObject({ active: true, address: "http://{host}:3120/" })
     // AnteikuTV is a tvOS app: listed, with no web service to link or check.
     expect(byName["AnteikuTV"]).toMatchObject({ active: false, address: null, port: null })
-    expect(services.filter(s => s.active)).toHaveLength(8)
+    expect(services.filter(s => s.active)).toHaveLength(7)
     expect(services.filter(s => !s.active).map(s => s.name)).toEqual(["AnteikuTV"])
   })
 
   test("every entry in the repository data file carries the port the maintainer recorded", () => {
     const ports = Object.fromEntries(parseServices(servicesData).map(s => [s.name, s.port]))
     expect(ports).toEqual({
-      AnteikuNET: 80,
       Almighty: 4778,
       GymKai: 3048,
       "GymKai (Expo Go)": 8082,
@@ -262,9 +261,15 @@ describe("slugify", () => {
   })
 })
 
-test("every icon in the repository data file is an SVG under static/icons (UX-6)", () => {
+test("every icon in the repository data file is a local image under static/icons (UX-6)", () => {
   for (const s of parseServices(servicesData)) {
-    expect(s.icon).toMatch(/^\/icons\/[\w-]+\.svg$/)
+    expect(s.icon).toMatch(/^\/icons\/[\w-]+\.(svg|png)$/)
     expect(require("fs").existsSync(require("path").join(__dirname, "../../../static", s.icon))).toBe(true)
   }
 })
+
+test.each(["http://example.org", "https://{host}/", "https://name:secret@example.org", ""])(
+  "rejects unsuitable WAN URLs (%s)", wan => {
+    expect(() => parseServices({ services: [entry({ wan })] })).toThrow(/wan/)
+  },
+)

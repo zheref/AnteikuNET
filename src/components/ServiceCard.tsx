@@ -1,5 +1,6 @@
 import * as React from "react"
-import { ACTION_LABEL, AgentState, CONTROL_ACTIONS, ControlAction } from "../lib/control"
+import { useLanguage } from "./Language"
+import { spanishControlMessage, ACTION_LABEL, AgentState, CONTROL_ACTIONS, ControlAction } from "../lib/control"
 import { isImageIcon, portLabel, Service, shownAddress } from "../lib/services"
 import StatusPill, { CardStatus } from "./StatusPill"
 
@@ -32,6 +33,8 @@ export interface ServiceCardProps {
  * An inactive entry (not served yet) is listed with no link.
  */
 const ServiceCard: React.FC<ServiceCardProps> = ({ service, href, status, index, controls }) => {
+  const { t } = useLanguage()
+  const port = t(portLabel(service), service.port === null ? "Sin puerto web" : `Puerto ${service.port}`)
   const shown = shownAddress(service, href)
   const link = service.active ? href : null
   const shownStatus: CardStatus = service.active ? status : "inactive"
@@ -56,7 +59,7 @@ const ServiceCard: React.FC<ServiceCardProps> = ({ service, href, status, index,
             <span className="card__link card__link--inactive">{service.name}</span>
           )}
         </h3>
-        <p className="card__description">{service.description}</p>
+        <p className="card__description">{t(service.description, service.descriptionEs ?? service.description)}</p>
       </div>
       {link ? (
         <svg className="card__arrow" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -65,15 +68,26 @@ const ServiceCard: React.FC<ServiceCardProps> = ({ service, href, status, index,
       ) : null}
       <div className="card__footer">
         <p className="card__address">
-          <span className="card__port">{portLabel(service)}</span>
+          <span className="card__port" title={port}>
+            {service.port === null ? port : (
+              <>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+                  strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3 5h18v12h-5v3H8v-3H3zM7.5 5v4m3-4v4m3-4v4m3-4v4" />
+                </svg>
+                <span className="visually-hidden">{t("Port ", "Puerto ")}</span>{service.port}
+              </>
+            )}
+          </span>
           {/* A real space, so the port and address never read as one word. */}
-          {shown ? <> <span className="card__address-text">{shown}</span></> : null}
+          {shown ? <> <code className="card__address-text">{shown}</code></> : null}
         </p>
         <StatusPill status={shownStatus} />
       </div>
       {controls && service.active ? (
-        <div className="card__controls" role="group" aria-label={`Control ${service.name}`}>
+        <div className="card__controls" role="group" aria-label={`${t("Control", "Administrar")} ${service.name}`}>
           {CONTROL_ACTIONS.map(action => {
+            const label = t(ACTION_LABEL[action], { start: "Iniciar", stop: "Detener", restart: "Reiniciar" }[action])
             // aria-disabled rather than disabled: the button keeps focus while its action runs
             // and after it settles, so a keyboard user is never dropped back to the page.
             const unavailable =
@@ -85,18 +99,20 @@ const ServiceCard: React.FC<ServiceCardProps> = ({ service, href, status, index,
                 key={action}
                 type="button"
                 className="card__control"
-                aria-label={`${ACTION_LABEL[action]} ${service.name}`}
+                aria-label={`${label} ${service.name}`}
                 aria-disabled={unavailable || undefined}
                 onClick={() => {
                   if (!unavailable) controls.onAction(action)
                 }}
               >
-                {ACTION_LABEL[action]}
+                {label}
               </button>
             )
           })}
           <span className="card__control-message" role="status">
-            {controls.pending ? PENDING_LABEL[controls.pending] : controls.message}
+            {controls.pending
+              ? t(PENDING_LABEL[controls.pending], { start: "Iniciando…", stop: "Deteniendo…", restart: "Reiniciando…" }[controls.pending])
+              : t(controls.message, spanishControlMessage(controls.message))}
           </span>
         </div>
       ) : null}

@@ -106,10 +106,11 @@ describe("the port label (SC-1)", () => {
     return css.slice(start, css.indexOf("}", start))
   }
 
-  test("is primary card text on the card's own glass, so the card-text contrast bar governs it", () => {
+  test("uses primary text over the glass rim colour for the port badge", () => {
     const port = rule(".card__port")
     expect(port).toMatch(/color: var\(--text\);/)
-    expect(port).not.toMatch(/background/)
+    expect(port).toContain("background: var(--glass-rim);")
+    expect(port).toContain("border-radius: var(--radius-pill);")
   })
 
   test("stays legible in forced colours", () => {

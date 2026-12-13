@@ -3,7 +3,9 @@ import { ServiceControl, useServiceControl } from "../hooks/useServiceControl"
 import { useServiceStatus } from "../hooks/useServiceStatus"
 import type { ApiFetch } from "../lib/control"
 import { CHECK_INTERVAL_MS, FetchLike, Status } from "../lib/reachability"
-import { groupServices, resolveAddress, Service, ServiceGroup, shownAddress } from "../lib/services"
+import { groupServices, portOf, resolveAddress, Service, ServiceGroup, shownAddress } from "../lib/services"
+import { useLanguage } from "./Language"
+import HostBanner from "./HostBanner"
 import Masthead from "./Masthead"
 import ServiceToolbar from "./ServiceToolbar"
 import ControlPanel from "./ControlPanel"
@@ -21,6 +23,9 @@ export interface ServiceCollectionProps {
 
 export interface ServiceCollectionViewProps {
   groups: ServiceGroup[]
+  platforms?: ServiceGroup[]
+  wan?: boolean
+  onWan?(wan: boolean): void
   hrefs: Record<string, string | null>
   statuses: Record<string, Status>
   lastChecked: Date | null
@@ -49,29 +54,35 @@ function usePageHostname(override: string | null | undefined): string | null {
   return override === undefined ? hostname : override
 }
 
-function formatTime(date: Date): string {
-  return date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+function formatTime(date: Date, locale: string): string {
+  return date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
 }
 
 /** The collection as plain values: a summary, then the cards, grouped when the data groups them. */
 export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
   groups,
+  platforms = groups,
+  wan = false,
+  onWan = () => {},
   hrefs,
   statuses,
   lastChecked,
   intervalMs,
   control,
 }) => {
-  const [groupId, setGroupId] = React.useState("")
+  const { t, locale } = useLanguage()
+  const defaultGroup = platforms.find(g => g.name === "Web")?.id ?? platforms.find(g => g.name === "Native")?.id ?? ""
+  const [groupId, setGroupId] = React.useState(defaultGroup)
   const search = React.useRef<HTMLInputElement>(null)
   const [query, setQuery] = React.useState("")
   const [list, setList] = React.useState(false)
-  const services = groups.flatMap(g => g.services)
-  if (services.length === 0) {
+  const selected = groups.filter(g => !groupId || g.id === groupId)
+  const services = (defaultGroup ? selected : groups).flatMap(g => g.services)
+  if (platforms.length === 0) {
     return (
       <>
         <Masthead />
-        <p className="empty">No services are listed yet. Add one to src/data/services.json and rebuild.</p>
+        <p className="empty">{t("No services are listed yet.", "Aún no hay servicios.")}</p>
       </>
     )
   }
@@ -79,29 +90,28 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
   const active = services.filter(s => s.active)
   const up = active.filter(s => statuses[s.id] === "up").length
   const inactive = services.length - active.length
-  const checked =
-    active.length === 0
-      ? null
-      : lastChecked
-        ? `${up} of ${active.length} services up`
-        : `Checking ${active.length} services`
-  const notServed = inactive > 0 ? `${inactive} not served yet` : null
+  const count = active.length
+  const serviceLabel = count === 1 ? t("service", "servicio") : t("services", "servicios")
+  const hasResults = lastChecked && active.some(s => statuses[s.id] === "up" || statuses[s.id] === "down")
+  const checked = count === 0 ? null : hasResults
+    ? t(`${up} of ${count} ${serviceLabel} up`, `${up} de ${count} ${serviceLabel} en línea`)
+    : t(`Checking ${count} ${serviceLabel}`, `Verificando ${count} ${serviceLabel}`)
+  const notServed = inactive > 0 ? t(`${inactive} not served yet`, `${inactive} sin publicar`) : null
   const summary = [checked, notServed].filter(Boolean).join(" · ")
-  const health = active.length && lastChecked ? (up === active.length ? "up" : "down") : undefined
+  const health = hasResults ? (up === count ? "up" : "down") : undefined
   const term = query.trim().toLowerCase()
-  const results = groups
-    .filter(group => !groupId || group.id === groupId)
+  const results = selected
     .map(group => ({
       ...group,
       services: group.services.filter(service => {
         if (!term) return true
         const href = hrefs[service.id]
-        return [service.name, service.description, href ?? shownAddress(service, href), service.port]
+        return [service.name, service.description, service.descriptionEs, href ?? shownAddress(service, href), service.port]
           .join(" ").toLowerCase().includes(term)
       }),
     }))
     .filter(group => group.services.length)
-  const panel = control ? (
+  const panel = control && (!wan || control.status?.signedIn) ? (
     <ControlPanel
       status={control.status}
       signingIn={control.signingIn}
@@ -118,10 +128,13 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
     <>
       <Masthead summary={summary} health={health}>{unsupported ? null : panel}</Masthead>
       <noscript>
-        <p className="footnote">Links and live status need JavaScript in this browser.</p>
+        <p className="footnote">{t("Live status needs JavaScript.", "Activa JavaScript para ver el estado en vivo.")}</p>
       </noscript>
+      <HostBanner />
       <ServiceToolbar
-        groups={groups}
+        groups={platforms}
+        wan={wan}
+        onWan={onWan}
         groupId={groupId}
         onGroup={setGroupId}
         query={query}
@@ -132,24 +145,28 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
       />
       {results.length === 0 ? (
         <p className="empty" role="status">
-          No matching products.{" "}
+          {!selected.length && wan
+            ? t("No public version is available for this platform yet.", "Aún no hay versiones públicas para esta plataforma.")
+            : t("No matching products.", "No hay productos que coincidan.")}{" "}
           <button
             type="button"
             className="control__button"
             onClick={() => {
               setQuery("")
-              setGroupId("")
+              if (!selected.length && wan) onWan(false)
+              else if (!defaultGroup) setGroupId("")
               search.current?.focus()
             }}
           >
-            Show all products
+            {!selected.length && wan ? t("View LAN", "Ver LAN")
+              : defaultGroup ? t("Clear search", "Borrar búsqueda") : t("Show all products", "Ver todos los productos")}
           </button>
         </p>
       ) : null}
       <div className={list ? "grid grid--list" : "grid"}>
         {results.map(group => (
           <section className="group" key={group.id} aria-labelledby={group.id}>
-            <h2 className="visually-hidden" id={group.id}>{group.name ?? "Services"}</h2>
+            <h2 className="visually-hidden" id={group.id}>{group.name === "Native" ? t("Native", "Nativa") : group.name ?? t("Services", "Servicios")}</h2>
             <ul role="list">
               {group.services.map(service => (
                 <ServiceCard
@@ -158,23 +175,24 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
                   href={hrefs[service.id] ?? null}
                   status={service.active ? (statuses[service.id] ?? "checking") : "inactive"}
                   index={index++}
-                  controls={controlsFor(control, service)}
+                  controls={wan ? undefined : controlsFor(control, service)}
                 />
               ))}
             </ul>
           </section>
         ))}
       </div>
-      <p className="footnote">
+      {active.length > 0 && <p className="footnote">
         {lastChecked ? (
           <>
-            Last checked at <time dateTime={lastChecked.toISOString()}>{formatTime(lastChecked)}</time>. Status
-            is re-checked from this browser every {Math.round(intervalMs / 1000)} seconds.
+            {t("Last checked at", "Última verificación a las")} <time dateTime={lastChecked.toISOString()}>{formatTime(lastChecked, locale)}</time>.{" "}
+            {t(`Status is re-checked from this browser every ${Math.round(intervalMs / 1000)} seconds.`,
+              `El navegador verifica el estado cada ${Math.round(intervalMs / 1000)} segundos.`)}
           </>
         ) : (
-          "Status is checked from this browser."
+          t("Status is checked from this browser.", "El navegador verifica el estado de los servicios.")
         )}
-      </p>
+      </p>}
       {unsupported ? panel : null}
     </>
   )
@@ -183,12 +201,14 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
 /** The stateful wrapper: resolves {host}, polls reachability, and hands plain values to the view. */
 const ServiceCollection: React.FC<ServiceCollectionProps> = ({ services, intervalMs, fetchImpl, hostname, apiFetch }) => {
   const host = usePageHostname(hostname)
-  const secureOrigin = host && typeof window !== "undefined" && window.location.protocol === "https:"
-    ? window.location.origin : null
-  const catalog = React.useMemo(() => services.map(service => {
-    if (!secureOrigin || service.id !== "anteikunet") return service
-    return { ...service, address: secureOrigin + "/", port: Number(new URL(secureOrigin).port) || 443 }
-  }), [services, secureOrigin])
+  const [wan, setWan] = React.useState(false)
+  const secureOrigin = typeof window !== "undefined" && window.location.protocol === "https:"
+  const platforms = React.useMemo(() => groupServices(services), [services])
+  const catalog = React.useMemo(() => wan
+    ? services.flatMap(service => service.wan
+      ? [{ ...service, address: service.wan, port: portOf(service.wan), active: true }]
+      : [])
+    : services, [services, wan])
   const hrefs = React.useMemo(() => Object.fromEntries(catalog.map(s =>
     [s.id, s.active && s.address ? resolveAddress(s.address, host) : null],
   )), [catalog, host])
@@ -214,6 +234,9 @@ const ServiceCollection: React.FC<ServiceCollectionProps> = ({ services, interva
   return (
     <ServiceCollectionView
       groups={groups}
+      platforms={platforms}
+      wan={wan}
+      onWan={setWan}
       hrefs={hrefs}
       statuses={statuses}
       lastChecked={lastChecked}
