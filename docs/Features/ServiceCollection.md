@@ -18,7 +18,7 @@ whether each one answers. Source: ANT#1
 - An entry with `"active": false` is a catalog product not served on the intranet yet: it is
   listed with a "Not served yet" pill, never linked and never status-checked, may leave out its
   address, and is left out of the up count. The summary then reads, for example,
-  "7 of 7 services up · 1 not served yet".
+  "8 of 8 services up · 1 not served yet".
 - The café header shows the visitor’s local date and a live summary of all active services.
   Search by name, description, address or port. The group filters and grid/list switch only
   change the visible cards. All active services keep checking in the background.
@@ -26,11 +26,11 @@ whether each one answers. Source: ANT#1
   for adding the dashboard to the Dock or Home Screen. The button disappears in the installed
   app. The offline screen offers a retry without displaying outdated service status.
 - On HTTPS the dashboard links to its own secure origin. The browser checks other HTTPS
-  services directly. To avoid mixed content, it asks the Mac Studio to check the six local
+  services directly. To avoid mixed content, it asks the Mac Studio to check the seven local
   HTTP apps by ID. Each check sends a HEAD request to the fixed loopback port in
   `ops/intranet/api.mts`. The actual card links continue to open the services themselves.
 - All products includes both platforms. Web includes the dashboard and browser apps.
-  Native includes GymKai (Expo Go) and AnteikuTV, even while the TV app is inactive.
+  Native includes GymKai (Expo Go), Ztyle (Expo Go) and AnteikuTV, even while the TV app is inactive.
   The shared grid keeps groups in data order with screen reader headings for each group.
   The group buttons are generated from the catalog. The illustration and icons ship locally.
 - Any HTTP answer counts as up, including an error status such as 401 (Almighty asks

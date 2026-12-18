@@ -34,7 +34,7 @@ export const MAX_BODY_BYTES = 4096
 // accept a URL, forward credentials, follow a redirect or relay a response body.
 export const HTTP_PORTS = new Map([
   ["gymkai", 3048], ["gymkai-expo-go", 8082], ["filo", 3070],
-  ["kro-web", 3080], ["ztyle", 3110], ["swiftcheats", 3120],
+  ["kro-web", 3080], ["ztyle", 3110], ["ztyle-expo-go", 8083], ["swiftcheats", 3120],
 ])
 
 export async function localReachable(id: string): Promise<boolean> {

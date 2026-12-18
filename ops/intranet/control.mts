@@ -44,6 +44,7 @@ export const CONTROLLABLE: Readonly<Record<string, string>> = Object.freeze({
   filo: "com.zheref.lan.filo.web",
   "kro-web": "com.zheref.lan.kro-pwa.web",
   ztyle: "com.zheref.lan.ztyle.web",
+  "ztyle-expo-go": "com.zheref.lan.ztyle-expo.expo",
   swiftcheats: "com.zheref.lan.swift-cheatsheets.web",
 })
 

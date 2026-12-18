@@ -57,7 +57,7 @@ test("Web and Native filter the intranet catalog by platform without changing se
   const names = () => apps().getAllByRole("heading", { level: 3 }).map(heading => heading.textContent)
   expect(screen.queryByRole("button", { name: "Intranet" })).toBeNull()
   fireEvent.click(screen.getByRole("button", { name: "Native" }))
-  expect(names()).toEqual(["GymKai (Expo Go)", "AnteikuTV"])
+  expect(names()).toEqual(["GymKai (Expo Go)", "Ztyle (Expo Go)", "AnteikuTV"])
   expect(screen.queryByRole("link", { name: "AnteikuTV" })).toBeNull()
   fireEvent.click(screen.getByRole("button", { name: "Web" }))
   expect(names()).toEqual(["Almighty", "GymKai", "Filo", "Kro Web", "Ztyle", "SwiftCheats"])
@@ -73,7 +73,7 @@ test("Web and Native filter the intranet catalog by platform without changing se
   expect(screen.getByRole("button", { name: "WAN" })).toHaveAttribute("aria-pressed", "true")
   fireEvent.click(screen.getByRole("button", { name: "View LAN" }))
   await act(async () => {})
-  expect(names()).toEqual(["GymKai (Expo Go)", "AnteikuTV"])
+  expect(names()).toEqual(["GymKai (Expo Go)", "Ztyle (Expo Go)", "AnteikuTV"])
 })
 
 test("both book editions follow the filtered apps and never enter service checks", async () => {

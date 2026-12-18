@@ -55,6 +55,14 @@
       "wan": "https://ztyle.zheref.io/"
     },
     {
+      "name": "Ztyle (Expo Go)",
+      "icon": "/icons/ztyle.svg",
+      "address": "http://{host}:8083/",
+      "description": "Open in Expo Go on your phone",
+      "group": "Native",
+      "descriptionEs": "Ábrela con Expo Go en tu celular"
+    },
+    {
       "name": "SwiftCheats",
       "icon": "/icons/book.svg",
       "address": "http://{host}:3120/",
