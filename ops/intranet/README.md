@@ -204,8 +204,12 @@ that extension.
 ## Kazoku · home network only
 
 Open **Kazoku** from the LAN dashboard or go to `https://192.168.1.81/kazoku/`.
-The installed Studio job with a valid `https.json` for that address binds HTTPS
-to the Studio IP. Its port 80 redirect still answers the local status probe.
+The installed Studio job with a valid `https.json` for that address listens on
+`0.0.0.0`. macOS rejected binding just the Studio address on port 443 as the
+unprivileged owner. Both listeners drop connections unless the destination is
+192.168.1.81 and the peer is on the home subnet. The port 80 redirect also
+answers the local loopback status probe. HTTPS repeats the checks per request.
+Keep the installed job's default host setting.
 Other installations, development servers and HTTP previews cannot load household data.
 
 ### Set up on the Studio

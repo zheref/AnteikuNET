@@ -25,7 +25,7 @@ import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node
 import { allowedHost, createApi } from "./api.mts"
 import type { ApiHandler } from "./api.mts"
 import { CREDENTIALS_FILE, Credentials } from "./auth.mts"
-import { createKazoku, homeRequest, STUDIO } from "./kazoku.mts"
+import { createKazoku, homeConnection, homeRequest, STUDIO } from "./kazoku.mts"
 import { createController } from "./control.mts"
 
 export const CONTENT_TYPES: Record<string, string> = {
@@ -377,6 +377,16 @@ export function listen(server: Server, host: string, port: number): Promise<Serv
   })
 }
 
+// macOS permits this unprivileged job to bind low ports on the wildcard address.
+// Discard non-home connections before TLS or HTTP. Only the redirect listener
+// accepts a loopback connection for the local status command.
+export function restrictStudio(server: Server, redirect = false): void {
+  server.prependListener("connection", socket => {
+    if (redirect && socket.localAddress === "127.0.0.1" && socket.remoteAddress === "127.0.0.1") return
+    if (!homeConnection(socket)) socket.destroy()
+  })
+}
+
 export interface Process {
   once(signal: "SIGTERM" | "SIGINT", handler: () => void): unknown
 }
@@ -425,12 +435,16 @@ export async function runServe(
         void handle(req, res)
       })
     : createStaticServer({ root, log, api })
-  if (kazoku) server.once("close", kazoku.close)
-  const host = home ? STUDIO : options.host
+  if (kazoku) {
+    restrictStudio(server)
+    server.once("close", kazoku.close)
+  }
+  const host = options.host
   await listen(server, host, port)
   log(`serving ${root} on ${cert ? "https" : "http"}://${host}:${port}/`)
   if (lan) {
     const redirect = createRedirectServer(lan.ip, hasLanName)
+    if (home) restrictStudio(redirect, true)
     try {
       await listen(redirect, options.host, options.port)
     } catch (error) {

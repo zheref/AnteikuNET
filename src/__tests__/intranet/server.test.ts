@@ -15,6 +15,7 @@ import {
   parseServeArgs,
   readLanHttps,
   resolveRequest,
+  restrictStudio,
   runServe,
 } from "../../../ops/intranet/server.mts"
 import { close, fetchRaw, removeDir, tempDir, writeTree } from "./helpers"
@@ -355,4 +356,20 @@ describe("serve.mts under the host's Node (the launchd entry)", () => {
       await exited
     }
   }, 20000)
+})
+
+test("Studio listeners drop loopback before serving content, except the HTTP status redirect", async () => {
+  const site = createStaticServer({ root: base })
+  const redirect = createRedirectServer("192.168.1.81")
+  restrictStudio(site)
+  restrictStudio(redirect, true)
+  try {
+    await listen(site, "127.0.0.1", 0)
+    await listen(redirect, "127.0.0.1", 0)
+    await expect(fetchRaw(site, "/kazoku/")).rejects.toMatchObject({ code: "ECONNRESET" })
+    expect((await fetchRaw(redirect, "/")).status).toBe(307)
+  } finally {
+    await close(site)
+    await close(redirect)
+  }
 })

@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { Readable } from "node:stream"
 import { TLSSocket } from "node:tls"
 import { Household, InvalidChange } from "../../../ops/intranet/household.mts"
-import { createKazoku, homeRequest, STUDIO } from "../../../ops/intranet/kazoku.mts"
+import { createKazoku, homeConnection, homeRequest, STUDIO } from "../../../ops/intranet/kazoku.mts"
 import { main } from "../../../ops/intranet/cli.mts"
 import { removeDir, tempDir } from "./helpers"
 
@@ -106,6 +106,9 @@ function request(body?: object, headers = {}, peer = "192.168.1.23") {
 
 test("only accepts the direct home subnet and certificate-backed host over TLS", () => {
   expect(homeRequest(request(), false)).toBe(true)
+  expect(homeConnection({ localAddress: "10.211.55.2", remoteAddress: "192.168.1.23" })).toBe(false)
+  expect(homeConnection({ localAddress: STUDIO, remoteAddress: "10.211.55.2" })).toBe(false)
+  expect(homeConnection({ localAddress: STUDIO, remoteAddress: "192.168.1.23" })).toBe(true)
   for (const peer of ["192.168.1.1", "192.168.1.255", "192.168.2.7", "127.0.0.1", "10.0.0.7", "::1", "198.51.100.5"]) {
     expect(homeRequest(request(undefined, {}, peer), true)).toBe(false)
   }

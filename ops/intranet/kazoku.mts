@@ -1,5 +1,6 @@
 import type { IncomingMessage } from "node:http"
 import { isIPv4 } from "node:net"
+import type { Socket } from "node:net"
 import { TLSSocket } from "node:tls"
 import { CSRF_HEADER, HttpError, MAX_CONCURRENT_SIGN_INS, readCookie, readJson, sameOrigin, send } from "./api.mts"
 import type { ApiHandler } from "./api.mts"
@@ -16,11 +17,15 @@ function cookie(token: string, age: number) {
 }
 
 // Only the directly connected Studio LAN. Never derive trust from forwarding headers.
+export function homeConnection(socket: Pick<Socket, "localAddress" | "remoteAddress">) {
+  const { remoteAddress: peer, localAddress } = socket
+  return localAddress === STUDIO && !!peer && isIPv4(peer) && peer.startsWith("192.168.1.") &&
+    !["0", "1", "255"].includes(peer.split(".")[3])
+}
+
 export function homeRequest(req: IncomingMessage, allowName: boolean) {
-  const { remoteAddress: peer, localAddress } = req.socket
   const host = req.headers.host?.toLowerCase()
-  return req.socket instanceof TLSSocket && localAddress === STUDIO &&
-    !!peer && isIPv4(peer) && peer.startsWith("192.168.1.") && !["0", "1", "255"].includes(peer.split(".")[3]) &&
+  return req.socket instanceof TLSSocket && homeConnection(req.socket) &&
     (host === STUDIO || host === STUDIO + ":443" || (allowName && (host === "anteiku.home" || host === "anteiku.home:443"))) &&
     !Object.keys(req.headers).some(key => key === "forwarded" || key === "x-real-ip" || key.startsWith("x-forwarded-"))
 }
