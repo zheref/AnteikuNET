@@ -424,7 +424,7 @@ export async function runServe(
   })
   // Only the installed, certificate-verified Studio job can open household storage.
   const home = lan?.ip === STUDIO && (options.host === "0.0.0.0" || options.host === STUDIO)
-  const kazoku = home ? createKazoku(dirname(root), hasLanName) : null
+  const kazoku = home ? createKazoku(dirname(root), hasLanName, credentials) : null
   const api: ApiHandler = (req, res, path) => kazoku && path.startsWith("/api/kazoku")
     ? kazoku.handle(req, res, path) : control(req, res, path)
   const handle = createHandler({ root, log, api })

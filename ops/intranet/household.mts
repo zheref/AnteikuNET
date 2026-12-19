@@ -4,11 +4,15 @@ import { join } from "node:path"
 import { CredentialError, derive, hashCredential, parseRecord, passwordProblem, SCRYPT, userProblem } from "./auth.mts"
 
 export type Kind = "event" | "task" | "notice"
+export interface Account { name: string; active: boolean }
+export interface Counts { events: number; tasks: number; notices: number }
 export type Audience = "private" | "busy" | "family" | "lan"
 export interface Item {
   id: string
+  mirrored?: boolean
+  allDay?: boolean
   version: number
-  kind: Kind
+  kind: Kind | "shopping"
   title: string
   audience: Audience
   owner: string
@@ -24,6 +28,7 @@ export interface Board {
   csrf: string
   items: Item[]
   zone: string
+  synced?: string
   today: string
 }
 type Input = Record<string, unknown>
@@ -48,11 +53,11 @@ function dateField(value: unknown, field: string, dateOnly = false): string {
 function fields(input: Input, members: string[], now: string) {
   const { title, kind } = input
   check(typeof title === "string" && title.trim() && title.length <= 240 && !title.includes("\0"), "title")
-  check(kind === "event" || kind === "task" || kind === "notice")
+  check(kind === "event" || kind === "task" || kind === "notice" || kind === "shopping")
   const audience = input.audience ?? (kind === "event" ? "private" : "family")
-  check(audience === "family" || (audience === "lan" && kind !== "task") ||
+  check(audience === "family" || (audience === "lan" && (kind === "event" || kind === "notice")) ||
     (kind === "event" && (audience === "private" || audience === "busy")))
-  const start = kind === "notice" ? "" : dateField(input.start, "start", kind === "task")
+  const start = kind === "notice" || kind === "shopping" ? "" : dateField(input.start, "start", kind === "task")
   const end = kind === "event" || (kind === "notice" && input.end) ? dateField(input.end, "end") : ""
   if (kind === "event") check(end > start, "end")
   if (kind === "notice" && end) check(end > now, "end")
@@ -98,8 +103,13 @@ export class Household {
   }
   close() { this.db.close() }
 
-  // Only invoked from the local CLI. A reset preserves the member's existing identity.
-  async setMember(name: string, password: string | null) {
+  accounts(): Account[] {
+    return this.db.prepare("SELECT name, credential IS NOT NULL AS active FROM members ORDER BY name")
+      .all().map(row => ({ name: String(row.name), active: !!row.active }))
+  }
+
+  // The CLI upserts. Web actions are conditional so a stale form cannot overwrite another account.
+  async setMember(name: string, password: string | null, action: "create" | "reset" | "restore" | "cli" = "cli") {
     const issue = userProblem(name) ?? (password === null ? null : passwordProblem(password, name))
     if (issue) throw new CredentialError(issue)
     if (password === null) {
@@ -108,8 +118,18 @@ export class Household {
       return
     }
     const record = await hashCredential(name, password)
+    const encoded = JSON.stringify(record)
+    if (action === "create") {
+      check(this.db.prepare("INSERT OR IGNORE INTO members VALUES (?,?)").run(name, encoded).changes)
+      return
+    }
+    if (action !== "cli") {
+      const condition = action === "restore" ? "credential IS NULL" : "credential IS NOT NULL"
+      check(this.db.prepare("UPDATE members SET credential=? WHERE name=? AND " + condition).run(encoded, name).changes)
+      return
+    }
     this.db.prepare(`INSERT INTO members VALUES (?,?)
-      ON CONFLICT(name) DO UPDATE SET credential=excluded.credential`).run(name, JSON.stringify(record))
+      ON CONFLICT(name) DO UPDATE SET credential=excluded.credential`).run(name, encoded)
   }
   members() {
     return this.db.prepare("SELECT name FROM members WHERE credential IS NOT NULL ORDER BY name")
@@ -124,6 +144,16 @@ export class Household {
     const state = parseRecord(raw && JSON.parse(raw))
     const key = await derive(password, state.ok ? state.salt : Buffer.alloc(16), state.ok ? state.record : SCRYPT)
     return state.ok && timingSafeEqual(key, state.key) && raw === this.credential(user) ? raw : null
+  }
+
+  counts(now: string): Counts {
+    // Only totals for shared content leave this query, even for signed-in members.
+    const row = this.db.prepare(`SELECT
+      count(*) FILTER (WHERE kind='event' AND end>?) AS events,
+      count(*) FILTER (WHERE kind='notice' AND (end='' OR end>?)) AS notices,
+      count(*) FILTER (WHERE kind='task' AND done=0) AS tasks
+      FROM items WHERE audience IN ('family','lan')`).get(now, now)!
+    return { events: Number(row.events), notices: Number(row.notices), tasks: Number(row.tasks) }
   }
 
   items(user: string, now = wallTime(new Date())): Item[] {
@@ -161,6 +191,9 @@ export class Household {
       }
       check(input.kind === item.kind)
       Object.assign(item, fields(input, members, now))
+    } else if (item.kind === "shopping") {
+      check(action === "toggle")
+      item.done = item.done ? 0 : 1
     } else {
       check(item.kind === "task")
       if (action === "claim") {

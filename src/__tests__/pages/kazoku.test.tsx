@@ -1,5 +1,6 @@
 import * as React from "react"
 import { act, fireEvent, render, screen, within } from "@testing-library/react"
+import FamilyAdmin from "../../components/FamilyAdmin"
 import Kazoku from "../../pages/kazoku"
 
 const guest = { user: "", members: [], items: [], today: "2031-01-01", zone: "America/Bogota", csrf: "" }
@@ -127,4 +128,80 @@ test("an inactive assignee stays visible and rejected fields carry inline guidan
   click("Save")
   expect(await screen.findByText(/Choose an active member/)).toBeVisible()
   expect(screen.getByRole("combobox", { name: /Assigned to/ })).toHaveAttribute("aria-invalid", "true")
+})
+
+test("the owner can add a member through the locked panel and close the isolated session", async () => {
+  const changed = jest.fn()
+  const admin = { csrf: "owner-token", expires: Date.now() + 600000, accounts: [] }
+  const show = HTMLDialogElement.prototype.showModal
+  HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  try {
+    render(<FamilyAdmin changed={changed} />)
+    click("Admin")
+    enter("Owner", "Studio")
+    enter("Owner password", "fixture")
+    reply(admin)
+    click("Unlock")
+    await screen.findByText("+ Add member")
+    click("+ Add member")
+    fireEvent.change(screen.getByLabelText(/^Member name/), { target: { value: "Sam" } })
+    fireEvent.change(screen.getByLabelText(/^New password/), { target: { value: "fixture-only!" } })
+    enter("Confirm password", "different")
+    click("Save account")
+    expect(screen.getByRole("alert")).toHaveTextContent("Passwords do not match")
+    expect(mock).toHaveBeenCalledTimes(1)
+    enter("Confirm password", "fixture-only!")
+    reply({ ...admin, accounts: [{ name: "Sam", active: true }] })
+    click("Save account")
+    await screen.findByText("Sam")
+    expect(changed).toHaveBeenCalledTimes(1)
+    expect(mock.mock.calls[1][0]).toBe("/api/kazoku/admin")
+    expect(mock.mock.calls[1][1].headers["X-CSRF-Token"]).toBe(admin.csrf)
+    expect(JSON.parse(mock.mock.calls[1][1].body)).toMatchObject({ action: "create", name: "Sam" })
+    reply({}, 204)
+    click("Lock & close")
+    expect(JSON.parse(mock.mock.calls[2][1].body)).toEqual({ action: "logout" })
+    click("Admin")
+    expect(screen.queryByText("Sam")).toBeNull()
+    expect(screen.getByLabelText("Owner password")).toHaveValue("")
+  } finally { HTMLDialogElement.prototype.showModal = show }
+})
+
+test("members see read-only Apple events and can add and check off groceries", async () => {
+  const event = { kind: "event", id: "apple-0", mirrored: true, allDay: true, title: "Holiday",
+    start: "2031-01-02T00:00", end: "2031-01-03T00:00", owner: "", audience: "family" }
+  const board = { ...member, items: [event], synced: "2031-01-01T10:00:00Z" }
+  const item = { ...task, kind: "shopping", owner: "Sam", title: "Milk" }
+  reply(board)
+  render(<Kazoku />)
+  await screen.findByText("Holiday")
+  expect(screen.getByText("All day")).toBeVisible()
+  expect(screen.getByText(/Apple Calendar · Synced/)).toBeVisible()
+  expect(screen.queryByText("Edit")).toBeNull()
+  enter("What’s missing?", " Milk ")
+  reply({ ...board, items: [event, item] })
+  click("Add to shopping list")
+  await screen.findByText("Milk")
+  expect(JSON.parse(mock.mock.calls[1][1].body)).toEqual({ action: "create", kind: "shopping", title: "Milk" })
+  expect(screen.getByLabelText("What’s missing?")).toHaveValue("")
+  reply({ ...board, items: [event, { ...item, done: 1 }] })
+  fireEvent.click(screen.getByLabelText("Milk"))
+  await screen.findByText("Purchased · 1")
+  expect(JSON.parse(mock.mock.calls[2][1].body)).toEqual({ action: "toggle", version: 3, id: "1" })
+  click("Purchased · 1")
+  expect(screen.getByLabelText("Milk")).toBeChecked()
+})
+
+test("a long calendar starts with five entries and expands on demand", async () => {
+  reply({ ...member, items: Array.from({ length: 6 }, (_, index) => ({
+    kind: "event", id: "apple-" + index, mirrored: true, title: "Meeting " + index,
+    start: "2031-01-02T10:00", end: "2031-01-02T12:00", owner: "", audience: "family",
+  })) })
+  render(<Kazoku />)
+  await screen.findByText("Meeting 4")
+  expect(screen.queryByText("Meeting 5")).toBeNull()
+  click("Show all events · 6")
+  expect(screen.getByText("Meeting 5")).toBeVisible()
+  click("Show fewer events")
+  expect(screen.queryByText("Meeting 5")).toBeNull()
 })

@@ -1,6 +1,8 @@
 import * as React from "react"
 import type { HeadFC } from "gatsby"
 import type { Board, Item, Kind } from "../../ops/intranet/household.mts"
+import FamilyAdmin from "../components/FamilyAdmin"
+import ShoppingList from "../components/ShoppingList"
 import Layout from "../components/Layout"
 import Masthead from "../components/Masthead"
 import SiteHead from "../components/SiteHead"
@@ -84,6 +86,7 @@ function Section({ kind, board, submit }: { kind: Kind; board: Board; submit: Su
   const { locale, t } = useLanguage()
   const [draft, setDraft] = React.useState<Draft>()
   const [history, setHistory] = React.useState(false)
+  const [expanded, setExpanded] = React.useState(false)
   const event = kind === "event"
   const task = kind === "task"
   const { user, today } = board
@@ -93,17 +96,31 @@ function Section({ kind, board, submit }: { kind: Kind; board: Board; submit: Su
     ? t("No tasks due.", "No hay tareas pendientes.") : t("No notices right now.", "No hay avisos por ahora.")
   const items = board.items.filter(i => i.kind === kind)
   const past = (i: Item) => event ? i.end.slice(0, 10) < today : !!i.done
-  const visible = items.filter(i => history || !past(i))
+  const filtered = items.filter(i => history || !past(i))
+  const preview = event && !history && filtered.length > 5
+  const visible = preview && !expanded ? filtered.slice(0, 5) : filtered
   const date = (value: string, timeOnly = false) => new Date(value + (value.length === 10 ? "T12:00" : "") + "Z")
     .toLocaleString(locale, { timeZone: "UTC", dateStyle: timeOnly ? undefined : "medium", timeStyle: value.length === 10 ? undefined : "short" })
+  const eventTime = (i: Item) => {
+    if (i.allDay) {
+      const lastDay = new Date(Date.parse(i.end.slice(0, 10) + "T00:00Z") - 1).toISOString().slice(0, 10)
+      return t("All day", "Todo el día") + (lastDay > i.start.slice(0, 10) ? " – " + date(lastDay) : "")
+    }
+    return date(i.start, true) + " – " + date(i.end, i.start.slice(0, 10) === i.end.slice(0, 10))
+  }
   const labels = { family: t("Family", "Familia"), private: t("Only me", "Solo yo"),
     busy: t("Busy", "Ocupado"), lan: t("Home network", "Red de casa") }
   return (
-    <section className="k-panel" aria-label={title}>
-      <div className="k-row">
+    <section className={"k-panel k-" + kind} aria-label={title}>
+      <div className="k-heading">
+        <span aria-hidden="true">{event ? "🗓️" : task ? "✅" : "📌"}</span>
         <h2>{title}</h2>
-        {user && !draft && <button onClick={() => setDraft({ kind })}>+ {add}</button>}
+        <span className="k-count">{items.filter(i => !past(i)).length}</span>
       </div>
+      {event && board.synced && <div className="k-sync">
+        <span aria-hidden="true">↻ </span>Apple Calendar · {t("Synced", "Sincronizado")} {new Date(board.synced).toLocaleTimeString(locale, { timeStyle: "short", timeZone: board.zone })}
+      </div>}
+      {user && !draft && <button className="k-add" onClick={() => setDraft({ kind })}>+ {add}</button>}
       {draft && <HouseholdForm draft={draft} board={board} close={() => setDraft(undefined)}
         submit={async (body, invalid) => {
           const saved = await submit(body, invalid)
@@ -112,17 +129,24 @@ function Section({ kind, board, submit }: { kind: Kind; board: Board; submit: Su
         }} />}
       {!visible.length && !draft && <p>{empty}</p>}
       <ul>{visible.map(i => {
-        const mine = i.owner === user && !!user
+        const mine = !i.mirrored && i.owner === user && !!user
         const act = (action: string) => submit({ action, id: i.id, version: i.version })
-        const when = event ? date(i.start) + " – " + date(i.end, i.start.slice(0, 10) === i.end.slice(0, 10))
+        const when = event ? eventTime(i)
           : task ? date(i.start) : i.end ? t("Until ", "Hasta ") + date(i.end) : ""
         return <li key={i.id}>
+          {event && <time className="k-day" dateTime={i.start}>
+            <span>{new Date(i.start + "Z").toLocaleString(locale, { month: "short", timeZone: "UTC" })}</span>
+            <b>{Number(i.start.slice(8, 10))}</b>
+            <span>{i.start.slice(0, 4)}</span>
+          </time>}
+          <div className="k-detail">
           {when && <div className="k-date">{when}</div>}
-          <strong className={i.done ? "k-done" : ""}>{i.title || labels.busy}</strong>
+          <strong className={i.done ? "k-done" : ""}>{i.mirrored && !i.title ? t("Untitled", "Sin título") : i.title || labels.busy}</strong>
           {task ? <div>{i.assignee || t("Anyone", "Cualquiera")}
             {i.repeat === "weekly" && t(" · Weekly", " · Cada semana")}
             {i.repeat === "daily" && t(" · Daily", " · Cada día")}
-          </div> : user && <div>{i.owner} · {labels[i.audience]}</div>}
+          </div> : i.mirrored ? <div>Apple Calendar</div> : user && <div>{i.owner} · {labels[i.audience]}</div>}
+          </div>
           <div className="k-row">
             {task && !i.assignee && !i.done && <button onClick={() => act("claim")}>{t("Claim", "Me encargo")}</button>}
             {task && (mine || !i.assignee || i.assignee === user) && <button onClick={() => act("toggle")}>
@@ -132,6 +156,9 @@ function Section({ kind, board, submit }: { kind: Kind; board: Board; submit: Su
           </div>
         </li>
       })}</ul>
+      {preview && <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {expanded ? t("Show fewer events", "Ver menos eventos") : t("Show all events", "Ver todos los eventos") + " · " + filtered.length}
+      </button>}
       {items.some(past) && <button aria-pressed={history} onClick={() => setHistory(!history)}>
         {history ? t("Hide history", "Ocultar historial") : t("Show history", "Ver historial")}
       </button>}
@@ -158,6 +185,7 @@ function Hub() {
       <div className="k-account">
         <div><strong>{board.user || t("Home network", "Red de casa")}</strong>
           <div>{t("Home time", "Hora de casa")} · {board.zone}</div></div>
+        <FamilyAdmin changed={() => void refresh()} />
         {board.user ? <button onClick={() => submit({ action: "logout" })}>{t("Sign out", "Cerrar sesión")}</button> :
           <form className="k-row" onSubmit={e => {
             e.preventDefault()
@@ -168,9 +196,14 @@ function Hub() {
             <button className="k-primary">{t("Sign in", "Iniciar sesión")}</button>
           </form>}
       </div>
+      {!board.user && <p className="k-hint">{t("Sign in to see family events, tasks and the shopping list.",
+        "Inicia sesión para ver eventos familiares, tareas y la lista de compras.")}</p>}
       <div className="k-grid">
         <Section board={board} kind="event" submit={submit} />
-        {board.user && <Section board={board} kind="task" submit={submit} />}
+        {board.user && <div className="k-stack">
+          <Section board={board} kind="task" submit={submit} />
+          <ShoppingList board={board} submit={submit} />
+        </div>}
         <Section board={board} kind="notice" submit={submit} />
       </div>
     </fieldset>}

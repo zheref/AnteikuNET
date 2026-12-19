@@ -1,9 +1,11 @@
 /** @jest-environment node */
-import { chmodSync, readFileSync, statSync } from "node:fs"
+import { chmodSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { join } from "node:path"
 import { Readable } from "node:stream"
 import { TLSSocket } from "node:tls"
+import { Credentials, writeCredentials } from "../../../ops/intranet/auth.mts"
+import { readMirror } from "../../../ops/intranet/mirror.mts"
 import { Household, InvalidChange } from "../../../ops/intranet/household.mts"
 import { createKazoku, homeConnection, homeRequest, STUDIO } from "../../../ops/intranet/kazoku.mts"
 import { main } from "../../../ops/intranet/cli.mts"
@@ -123,13 +125,7 @@ test("only accepts the direct home subnet and certificate-backed host over TLS",
 
 test("separate secure sessions, no-store, CSRF, logout, rotation and login throttling", async () => {
   const api = createKazoku(base, false)
-  async function call(body?: object, headers = {}) {
-    const res = { setHeader: jest.fn(), writeHead: jest.fn(), end: jest.fn() }
-    await api.handle(request(body, headers), res as unknown as ServerResponse, "/api/kazoku")
-    const [status, sent] = res.writeHead.mock.calls[0]
-    expect(sent["Cache-Control"]).toBe("no-store")
-    return { status, cookie: res.setHeader.mock.calls[0]?.[1], board: JSON.parse(res.end.mock.calls[0][0]) }
-  }
+  const call = client(api)
   try {
     const login = { action: "login", user: "Luz", password }
     expect((await call(login, { origin: "https://example.com" })).status).toBe(403)
@@ -154,4 +150,103 @@ test("separate secure sessions, no-store, CSRF, logout, rotation and login throt
   } finally {
     api.close()
   }
+})
+
+function client(api: ReturnType<typeof createKazoku>, path = "/api/kazoku") {
+  return async (body?: object, headers = {}) => {
+    const res = { setHeader: jest.fn(), writeHead: jest.fn(), end: jest.fn() }
+    await api.handle(request(body, headers), res as unknown as ServerResponse, path)
+    const [status, sent] = res.writeHead.mock.calls[0]
+    expect(sent["Cache-Control"]).toBe("no-store")
+    return { status, cookie: res.setHeader.mock.calls[0]?.[1], board: JSON.parse(res.end.mock.calls[0][0] || "null") }
+  }
+}
+
+test("only a distinct owner session can create, reset, disable and restore a member", async () => {
+  const file = join(base, "credentials.json")
+  await writeCredentials(file, "Studio", password)
+  const api = createKazoku(base, false, new Credentials(file))
+  const admin = client(api, "/api/kazoku/admin")
+  const family = client(api)
+  const create = { action: "create", name: "Sam", password }
+  try {
+    expect((await admin()).status).toBe(405)
+    expect((await admin(create)).status).toBe(401)
+    const member = await family({ action: "login", user: "Luz", password })
+    expect((await admin(create, { cookie: member.cookie, "x-csrf-token": member.board.csrf })).status).toBe(401)
+    expect((await admin({ action: "login", user: "Luz", password })).status).toBe(401)
+    const signed = await admin({ action: "login", user: "Studio", password })
+    expect(signed.cookie).toContain("Path=/api/kazoku/admin; Secure; HttpOnly; SameSite=Strict; Max-Age=600")
+    expect(signed.board.accounts).toEqual([{ name: "Luz", active: true }])
+    const headers = { cookie: signed.cookie, "x-csrf-token": signed.board.csrf }
+    expect((await family(undefined, headers)).board.user).toBe("")
+    expect((await admin(create, { cookie: signed.cookie })).status).toBe(403)
+    expect((await admin(create, { ...headers, origin: "https://other.test" })).status).toBe(403)
+    expect((await admin({ ...create, password: "short" }, headers)).status).toBe(422)
+    expect((await admin(create, headers)).status).toBe(200)
+    expect((await admin(create, headers)).status).toBe(409)
+    const sam = await family({ action: "login", user: "Sam", password })
+    expect(sam.board.user).toBe("Sam")
+    expect((await admin({ ...create, action: "reset" }, headers)).status).toBe(200)
+    expect((await family(undefined, { cookie: sam.cookie })).board.user).toBe("")
+    const disabled = await admin({ name: "Sam", action: "disable" }, headers)
+    expect(disabled.board.accounts[1]).toEqual({ name: "Sam", active: false })
+    expect(db.members()).toEqual(["Luz"])
+    expect((await admin(create, headers)).status).toBe(409)
+    expect((await admin({ ...create, action: "restore" }, headers)).status).toBe(200)
+    expect((await admin({ action: "logout" }, headers)).cookie).toContain("Max-Age=0")
+    expect((await admin(create, headers)).status).toBe(401)
+    const fresh = await admin({ action: "login", user: "Studio", password })
+    await writeCredentials(file, "Studio", password)
+    expect((await admin(create, { cookie: fresh.cookie, "x-csrf-token": fresh.board.csrf })).status).toBe(401)
+  } finally { api.close() }
+})
+
+test("shopping items are shared, versioned and never exposed to visitors or counted as tasks", async () => {
+  await db.setMember("Sam", password)
+  const add = { action: "create", kind: "shopping", title: "Milk" }
+  expect(() => db.change("Luz", { ...add, audience: "lan" })).toThrow(InvalidChange)
+  db.change("Luz", add)
+  expect(db.items("")).toHaveLength(0)
+  const milk = db.items("Sam")[0]
+  expect(milk).toMatchObject({ title: "Milk", audience: "family", owner: "Luz" })
+  expect(() => db.change("Sam", { ...milk, action: "claim" })).toThrow(InvalidChange)
+  db.change("Sam", { ...milk, action: "toggle" })
+  expect(db.items("Luz")[0].done).toBe(1)
+  expect(() => db.change("Sam", { ...milk, action: "toggle" })).toThrow(InvalidChange)
+  expect(db.counts(task.start).tasks).toBe(0)
+})
+
+test("mirrors only fresh titles and times for family and returns aggregate counts without private items", async () => {
+  const api = createKazoku(base, false)
+  const board = client(api)
+  const counts = client(api, "/api/kazoku/counts")
+  const file = join(base, "kazoku", "calendar.json")
+  const now = Date.now()
+  const sample = { title: "Rehearsal", start: now, end: now + 3600000, allDay: false, location: "Secret" }
+  const snapshot = (events: object[], timestamp = Date.now()) =>
+    writeFileSync(file, JSON.stringify({ timestamp, events }), { mode: 0o600 })
+  try {
+    db.change("Luz", task)
+    db.change("Luz", post)
+    db.change("Luz", { ...event, start: "2090-04-01T14:00", end: "2090-04-01T15:00" })
+    db.change("Luz", { ...event, audience: "busy" })
+    snapshot([sample])
+    expect((await counts()).board).toEqual({ events: 1, tasks: 1, notices: 1 })
+    expect((await board()).board.items).toEqual([])
+    const signed = await board({ action: "login", user: "Luz", password })
+    const mirrored = signed.board.items.find((i: { mirrored?: boolean }) => i.mirrored)
+    expect(mirrored.title).toBe("Rehearsal")
+    expect(JSON.stringify(mirrored)).not.toContain("Secret")
+    expect(() => db.change("Luz", { ...mirrored, action: "delete" })).toThrow(InvalidChange)
+    snapshot([])
+    expect((await counts()).board.events).toBe(0)
+    snapshot([sample], now - 301000)
+    expect(readMirror(base)).toBeNull()
+    snapshot([{ ...sample, title: null }])
+    expect(readMirror(base)).toBeNull()
+    snapshot([sample])
+    chmodSync(file, 0o644)
+    expect(readMirror(base)).toBeNull()
+  } finally { api.close() }
 })

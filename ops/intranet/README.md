@@ -32,7 +32,7 @@ so there is no archive identity to verify beforehand. Check the release commit w
 `node_modules`), copies its `public/` into a new release and switches the site to it. It never
 restarts the server and never needs a reinstall. Re-running `install` is safe (AC-5): it replaces
 the one job under the label `com.anteikunet.intranet` and refreshes the server code. Run `install`
-again after a change to any server module (`server.mts`, `serve.mts`, `api.mts`, `auth.mts`, `control.mts`, `household.mts`, `kazoku.mts`), or after the Node install that launchd runs
+again after a change to any server module (`server.mts`, `serve.mts`, `api.mts`, `auth.mts`, `control.mts`, `household.mts`, `mirror.mts`, `kazoku.mts`), or after the Node install that launchd runs
 moves (for example, an nvm upgrade), because the plist records `process.execPath` at install time.
 
 ## Installing the dashboard as an app
@@ -221,16 +221,21 @@ Other installations, development servers and HTTP previews cannot load household
 2. Build and deploy the site with `pnpm intranet deploy .`. Refresh the runtime
    with `pnpm intranet install --scope daemon` and run the printed owner commands.
    Both parts are required. Static rollback alone does not roll back the API.
-3. As the Mac account running the job, run `pnpm intranet set-member --user Luz`
-   once per person, substituting a unique name. Enter a separate password of
-   at least 12 characters at the hidden prompts. No accounts ship by default.
-   Use the same command for password resets. Use
-   `pnpm intranet disable-member --user Luz` to revoke access. Both invalidate
-   prior sessions on the next request. Names are case-sensitive permanent identities.
-   Never recycle a name for someone else. Restoring it restores its private entries.
-4. Verify a trusted phone can sign in over HTTPS. Check that guest Wi-Fi and
+3. On a trusted home device, open **Kazoku → Admin** and unlock it with the
+   existing AnteikuNET owner login. Choose **Add member**. Give each person a
+   unique name and a separate password of at least 12 characters that excludes
+   their name. Confirm it, then choose **Save account**. Include yourself if you
+   want to see the family board. Choose **Lock & close** and sign in as a member.
+   The owner panel has a separate ten-minute session and grants no service controls.
+4. To revoke access, choose **Disable**. **Reset password** and **Restore** require
+   a new password. These actions invalidate existing member sessions on their
+   next request. Names are case-sensitive permanent identities. Restore only for
+   the same person because the account retains access to its private entries.
+   For local recovery the Studio operator can still run
+   `pnpm intranet set-member --user Luz` or `pnpm intranet disable-member --user Luz`.
+5. Verify a trusted phone can sign in over HTTPS. Check that guest Wi-Fi and
    cellular with Wi-Fi off cannot reach the site. Verify a signed-out browser
-   shows only entries explicitly shared with the home network.
+   shows only entries explicitly shared with the home network and aggregate counts.
 
 The HTTPS server accepts direct IPv4 peers on 192.168.1.0/24 only, excluding the
 network, .1 gateway and broadcast addresses. It requires the exact Studio host
@@ -247,11 +252,45 @@ before posting LAN-visible information. A visitor needs no account to see these 
   complete it. Repeating tasks advance one day or week from the previous due date.
   Only the creator may edit or remove an entry. All times follow the Studio clock.
 - The board refreshes every 30 seconds while visible. Sign out on shared devices.
-  Sessions expire after 12 hours or a restart. Profiles are managed exclusively
-  by the local Mac operator. A household login grants no service control privileges.
+  Sessions expire after 12 hours or a restart. A household login grants no
+  service control or account management privileges.
+- Under **Tasks**, add an item to **Shopping list** with the + button. Anyone
+  signed in can check it off or reopen it under **Purchased**. Only the person
+  who added it can remove it.
+- The LAN banner polls for totals every 30 seconds while visible. It counts open
+  tasks, unexpired notices and ongoing or upcoming shared events, including the
+  Apple mirror. Private and busy-only entries and groceries are excluded.
 - Data and salted password hashes live in
   `~/Library/Application Support/AnteikuNET/kazoku/family.sqlite` (0600 inside 0700).
   Keep the directory outside releases, Git, sync folders and the web root.
   The Mac operator can read the database. Privacy settings govern the API.
   No external calendar or cloud service is contacted by Kazoku. Back up the
   database locally with SQLite backup before removal. **Uninstall --purge deletes it.**
+
+### Mirror one Apple Calendar
+
+Build the menu bar app locally on macOS 14 or newer with `sh ops/calendar/build.sh`.
+In Finder, copy **Reports/Kazoku Calendar.app** to Applications before first
+launch. Open it under the same Mac account as the dashboard. The app uses a
+local ad hoc signature. macOS may ask for permission again after a rebuild.
+
+1. Grant **Full Access** to Calendars when prompted. Apple requires this for
+   reading events. The companion only reads. No calendar URL, public subscription,
+   external server or Apple password is needed.
+2. Choose the calendar by account and name and click **Share**. Every title and
+   time on this calendar, **including private appointments**, is visible to
+   signed-in family. Choose a dedicated calendar if some titles must stay private.
+   Visitors see the aggregate count. Notes, locations, invitees and links are
+   excluded. Make changes in Apple Calendar. Events created in Kazoku stay local.
+3. Keep the app running while logged in. Add it to **System Settings → General →
+   Login Items** for automatic startup. Use **☕ Kazoku** for sync status, a
+   manual refresh, changing calendars or **Stop sharing**. Quit removes the
+   snapshot but remembers the selection. Stop sharing also forgets the selection.
+
+The companion reads the next 90 days on change, on wake and every minute. It
+replaces a private `calendar.json` beside the database. The API rejects files
+older than five minutes, larger than 2 MB, over 5,000 events or accessible by
+other users. A crash may leave this file on disk. Exclude it from backups.
+Open boards refresh every 30 seconds. Previously viewed details cannot be
+recalled from a viewer. Calendar changes from other devices depend on when
+Apple Calendar receives them on the Studio.

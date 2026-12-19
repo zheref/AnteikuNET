@@ -1908,11 +1908,35 @@ body {
   border-radius: var(--radius-card);
   text-decoration: none;
 }
+.kazoku-link { flex-wrap: wrap; }
+.kazoku-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-left: auto;
+}
+.kazoku-badges span {
+  border-radius: var(--radius-pill);
+  padding: .375rem .75rem;
+  background: var(--status-checking-fill);
+  color: var(--status-checking-text);
+  font-weight: 600;
+}
+.kazoku-badges span:nth-child(2) { background: var(--status-up-fill); color: var(--status-up-text); }
+.kazoku-badges i, .kazoku-badges em { font-style: normal; }
 .kazoku-link strong { font: 600 1.5rem Georgia, serif; }
-.kazoku-link span:last-child { margin-left: auto; font-size: 1.5rem; }
+.kazoku-link .kazoku-arrow { margin-left: auto; font-size: 1.5rem; }
 .kazoku-link:hover, .kazoku-link:focus-visible { outline: 2px solid var(--focus); }
 .kazoku-back { color: var(--cream); display: inline-block; padding: .75rem; }
-@media (max-width: 480px) {
-  .kazoku-link { display: grid; grid-template-columns: 1fr auto; gap: .25rem; }
-  .kazoku-link span:last-child { grid-column: 2; grid-row: 1 / 3; }
+.kazoku-badges + .kazoku-arrow { margin-left: 0; }
+@media (max-width: 960px) {
+  .kazoku-badges { order: 1; width: 100%; margin: .5rem 0 0; }
+  .kazoku-badges + .kazoku-arrow { margin-left: auto; }
+}
+@media (max-width: 540px) {
+  .kazoku-badges { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: .375rem; }
+  .kazoku-badges span { padding: .5rem .125rem; text-align: center; border-radius: .875rem; overflow-wrap: anywhere; }
+  .kazoku-badges em { display: block; font-weight: 500; }
+  .kazoku-link { padding: 1rem; display: grid; grid-template-columns: 1fr auto; gap: .25rem; }
+  .kazoku-link .kazoku-arrow { grid-column: 2; grid-row: 1 / 3; }
 }

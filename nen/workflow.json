@@ -371,5 +371,6 @@
         ]
       }
     }
-  }
+  },
+  "lifecycle": {"mode":"mvp-local"}
 }

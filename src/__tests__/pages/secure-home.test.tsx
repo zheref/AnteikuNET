@@ -5,6 +5,7 @@
 import * as React from "react"
 import { act, render, screen } from "@testing-library/react"
 import ServiceCollection from "../../components/ServiceCollection"
+import KazokuBanner from "../../components/KazokuBanner"
 import { services } from "../../pages/index"
 
 test("the HTTPS dashboard checks HTTP apps without mixed content or polling itself", async () => {
@@ -20,4 +21,19 @@ test("the HTTPS dashboard checks HTTP apps without mixed content or polling itse
   expect(screen.getByRole("link", { name: "Filo" })).toHaveAttribute("href", "http://studio.local:3070/")
   expect(screen.queryByRole("link", { name: "AnteikuNET" })).toBeNull()
   expect(screen.queryByTitle("Port 8443")).toBeNull()
+})
+
+test("the banner reads only aggregate counts without sending a session cookie", async () => {
+  const original = globalThis.fetch
+  const request = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ notices: 2, tasks: 1, events: 0 }) })
+  globalThis.fetch = request
+  try {
+    render(<KazokuBanner />)
+    await screen.findByText("notices")
+    expect(screen.getByRole("link")).toHaveAccessibleName(/2 notices 1 task 0 events/)
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledWith("/api/kazoku/counts", expect.objectContaining({
+      cache: "no-store", credentials: "omit",
+    }))
+  } finally { globalThis.fetch = original }
 })

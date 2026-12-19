@@ -4,16 +4,19 @@ import type { Socket } from "node:net"
 import { TLSSocket } from "node:tls"
 import { CSRF_HEADER, HttpError, MAX_CONCURRENT_SIGN_INS, readCookie, readJson, sameOrigin, send } from "./api.mts"
 import type { ApiHandler } from "./api.mts"
-import { LoginLimiter, MAX_PASSWORD_LENGTH, sameSecret, Sessions } from "./auth.mts"
+import { Credentials, CredentialError, LoginLimiter, MAX_PASSWORD_LENGTH, sameSecret, Sessions } from "./auth.mts"
 import type { Session } from "./auth.mts"
+import { readMirror } from "./mirror.mts"
 import { Household, InvalidChange, wallTime } from "./household.mts"
 import type { Board } from "./household.mts"
 
 export const STUDIO = "192.168.1.81"
 // The Studio hosts sibling HTTPS apps on other ports. Scope the cookie to this API.
 const COOKIE = "__Secure-kazoku"
-function cookie(token: string, age: number) {
-  return `${COOKIE}=${token}; Path=/api/kazoku; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}`
+const ADMIN = "__Secure-kazoku-owner"
+const ADMIN_PATH = "/api/kazoku/admin"
+function cookie(token: string, age: number, admin = false) {
+  return `${admin ? ADMIN : COOKIE}=${token}; Path=${admin ? ADMIN_PATH : "/api/kazoku"}; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}`
 }
 
 // Only the directly connected Studio LAN. Never derive trust from forwarding headers.
@@ -30,7 +33,57 @@ export function homeRequest(req: IncomingMessage, allowName: boolean) {
     !Object.keys(req.headers).some(key => key === "forwarded" || key === "x-real-ip" || key.startsWith("x-forwarded-"))
 }
 
-export function createKazoku(base: string, allowName: boolean) {
+export function createKazoku(base: string, allowName: boolean, owner?: Credentials) {
+  const admins = new Sessions({ ttlMs: 10 * 60_000, max: 4 })
+  const versions = new WeakMap<Session, string>()
+  const attempts = new LoginLimiter()
+  let adminBusy = false
+
+  const manage: ApiHandler = async (req, res) => {
+    if (!owner || req.method !== "POST") throw new HttpError(405, "POST required")
+    const body = await readJson(req)
+    const previous = readCookie(req.headers.cookie, ADMIN)
+    const version = await owner.version()
+    if (!version) throw new HttpError(503, "Owner unavailable")
+    if (adminBusy) throw new HttpError(429, "Try later")
+    const db = store ??= new Household(base)
+    let session = admins.get(previous)
+    adminBusy = true
+    try {
+      if (body.action === "login") {
+        const peer = req.socket.remoteAddress!
+        if (attempts.retryAfter(peer)) throw new HttpError(429, "Try later")
+        attempts.fail(peer)
+        if (!await owner.verify(body.user, body.password) || await owner.version() !== version) {
+          throw new HttpError(401, "Owner required")
+        }
+        attempts.succeed(peer)
+        admins.delete(previous)
+        const created = admins.create()
+        session = created.session
+        versions.set(session, version)
+        res.setHeader("Set-Cookie", cookie(created.token, admins.ttlMs / 1000, true))
+      } else {
+        if (!session || versions.get(session) !== version) throw new HttpError(401, "Owner required")
+        const csrf = req.headers[CSRF_HEADER]
+        if (typeof csrf !== "string" || !sameSecret(csrf, session.csrf)) throw new HttpError(403, "Refresh")
+        if (body.action === "logout") {
+          admins.delete(previous)
+          res.setHeader("Set-Cookie", cookie("", 0, true))
+          return send(res, 204, null)
+        }
+        const { action, name, password } = body
+        if (typeof name !== "string") throw new HttpError(400, "Name required")
+        if (action === "disable") await db.setMember(name, null)
+        else if ((action === "create" || action === "reset" || action === "restore") && typeof password === "string") {
+          await db.setMember(name, password, action)
+        } else throw new HttpError(400, "Invalid action")
+      }
+      send(res, 200, { accounts: db.accounts(), csrf: session.csrf, expires: session.expires })
+    } finally {
+      adminBusy = false
+    }
+  }
   let store: Household | undefined
   const sessions = new Sessions()
   const identities = new WeakMap<Session, { name: string; version: string }>()
@@ -40,6 +93,13 @@ export function createKazoku(base: string, allowName: boolean) {
     try {
       if (!homeRequest(req, allowName) || !sameOrigin(req) || (req.method !== "GET" && !req.headers.origin)) {
         throw new HttpError(403, "Home HTTPS only")
+      }
+      if (path === ADMIN_PATH) return await manage(req, res, path)
+      if (path === "/api/kazoku/counts" && req.method === "GET") {
+        const db = store ??= new Household(base)
+        const counts = db.counts(wallTime(new Date()))
+        counts.events += readMirror(base)?.items.length ?? 0
+        return send(res, 200, counts)
       }
       if (path !== "/api/kazoku") throw new HttpError(404, "Not found")
       if (req.method !== "GET" && req.method !== "POST") throw new HttpError(405, "Unsupported method")
@@ -91,8 +151,15 @@ export function createKazoku(base: string, allowName: boolean) {
         user, csrf: user ? current!.csrf : "", members: user ? db.members() : [],
         items: db.items(user, now), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, today: now.slice(0, 10),
       }
+      const mirror = user && readMirror(base)
+      if (mirror) {
+        board.synced = mirror.updated
+        board.items.push(...mirror.items)
+        board.items.sort((a, b) => a.start.localeCompare(b.start))
+      }
       send(res, 200, board)
     } catch (error) {
+      if (error instanceof CredentialError) return send(res, 422, { error: "Invalid member credentials" })
       if (error instanceof InvalidChange && error.message) {
         send(res, 422, { field: error.message })
         return
