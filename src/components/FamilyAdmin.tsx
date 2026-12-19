@@ -41,10 +41,10 @@ export default function FamilyAdmin({ changed, preview = false }: { changed: () 
   React.useEffect(() => {
     if (!admin) return
     const lock = () => { setAdmin(undefined); setEdit(undefined); setMessage("") }
-    const timer = window.setTimeout(lock, Math.max(0, admin.expires - Date.now()))
+    const timer = preview ? undefined : window.setTimeout(lock, Math.max(0, admin.expires - Date.now()))
     window.addEventListener("pagehide", lock)
     return () => { window.clearTimeout(timer); window.removeEventListener("pagehide", lock) }
-  }, [admin])
+  }, [admin, preview])
   const send = async (body: Record<string, unknown>) => {
     setPending(true)
     setError("")

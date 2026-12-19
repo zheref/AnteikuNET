@@ -64,7 +64,7 @@ function change(items: Item[], input: Input, now: string): boolean {
     const { start, end, repeat, assignee, audience } = input
     const entry: Item = {
       id: action === "create" ? randomUUID() : item!.id, version: action === "create" ? 1 : item!.version + 1,
-      owner: user, title: title.trim(), kind, done: 0,
+      owner: user, title: title.trim(), kind, done: action === "create" ? 0 : item!.done,
       audience: audience === "private" || audience === "busy" || audience === "lan" ? audience : "family",
       start: typeof start === "string" ? start : "", end: typeof end === "string" ? end : "",
       repeat: repeat === "daily" || repeat === "weekly" ? repeat : "once",

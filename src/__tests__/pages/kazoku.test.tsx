@@ -290,6 +290,25 @@ describe("owner access and local preview", () => {
     expect(screen.queryByText("+ Add member")).toBeNull()
   })
 
+  test.each([true, false])("only the read-only demo keeps its roster past expiry (preview=%s)", async preview => {
+    jest.useFakeTimers()
+    try {
+      render(<FamilyAdmin preview={preview} changed={jest.fn()} />)
+      if (!preview) reply({ signedIn: true, csrf: "service-token", services: [] })
+      reply({ csrf: "panel-token", expires: Date.now() + 600000, accounts: [{ name: "Sample", active: true }] })
+      await act(async () => { click("Admin") })
+      expect(screen.getByText("Sample")).toBeVisible()
+      act(() => { jest.advanceTimersByTime(600001) })
+      if (preview) {
+        expect(screen.getByText("Sample")).toBeVisible()
+        act(() => { window.dispatchEvent(new Event("pagehide")) })
+      } else {
+        expect(screen.getByLabelText("Owner password")).toBeVisible()
+      }
+      expect(screen.queryByText("Sample")).toBeNull()
+    } finally { jest.useRealTimers() }
+  })
+
   test("the development board labels synthetic counts and has a read-only roster without credential fields", async () => {
     const previous = process.env.NODE_ENV
     try {
