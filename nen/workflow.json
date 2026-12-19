@@ -121,7 +121,7 @@
       "layout": "specs/{nnn}-{slug}"
     }
   },
-  "aiReviewers": "required",
+  "aiReviewers": "optional",
   "$aiReviewers": "one of: required | optional | off",
   "profile": {
     "allowed": [
