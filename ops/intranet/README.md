@@ -221,12 +221,19 @@ Other installations, development servers and HTTP previews cannot load household
 2. Build and deploy the site with `pnpm intranet deploy .`. Refresh the runtime
    with `pnpm intranet install --scope daemon` and run the printed owner commands.
    Both parts are required. Static rollback alone does not roll back the API.
-3. On a trusted home device, open **Kazoku → Admin** and unlock it with the
-   existing AnteikuNET owner login. Choose **Add member**. Give each person a
+3. On a trusted home device, sign in to **Service controls** and open
+   **Kazoku → Admin** in the same browser and at the same address. Admin reuses
+   your service session. If you are signed out, enter that same owner username
+   and password directly in **Admin**. Direct sign-in unlocks only the panel.
+   A family account cannot unlock it. Choose **Add member**. Give each person a
    unique name and a separate password of at least 12 characters that excludes
    their name. Confirm it, then choose **Save account**. Include yourself if you
-   want to see the family board. Choose **Lock & close** and sign in as a member.
-   The owner panel has a separate ten-minute session and grants no service controls.
+   want to see the family board. Choose **Close** if you used a service session,
+   or **Lock & close** if you entered your credentials in Admin. Both end the
+   panel session, which otherwise lasts at most ten minutes. On a shared device,
+   also sign out of **Service controls** on the dashboard to prevent one-click
+   reopening. Signing out there revokes panels opened from that service session.
+   Sign in separately as a member to use the family board.
 4. To revoke access, choose **Disable**. **Reset password** and **Restore** require
    a new password. These actions invalidate existing member sessions on their
    next request. Names are case-sensitive permanent identities. Restore only for

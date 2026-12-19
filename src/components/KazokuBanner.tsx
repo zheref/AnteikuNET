@@ -1,12 +1,13 @@
 import * as React from "react"
 import type { Counts } from "../../ops/intranet/household.mts"
+import { localKazokuPreview } from "../lib/kazokuPreview"
 import { useLanguage } from "./Language"
 
 export default function KazokuBanner() {
   const { t } = useLanguage()
-  const [counts, setCounts] = React.useState<Counts | null>()
+  const [counts, setCounts] = React.useState<(Counts & { preview?: boolean }) | null>()
   React.useEffect(() => {
-    if (location.protocol !== "https:") {
+    if (location.protocol !== "https:" && !localKazokuPreview()) {
       setCounts(null)
       return
     }
@@ -33,7 +34,7 @@ export default function KazokuBanner() {
     }
   }, [])
   return <a className="kazoku-link" href="/kazoku/">
-    <strong>Kazoku</strong>
+    <strong>Kazoku{localKazokuPreview() && counts?.preview && " · Demo"}</strong>
     <span>{t("Family calendar, tasks & notices", "Calendario familiar, tareas y avisos")}</span>
     {counts === undefined && <span className="kazoku-badges" aria-hidden="true"><span /><span /><span /></span>}
     {counts && <span className="kazoku-badges">

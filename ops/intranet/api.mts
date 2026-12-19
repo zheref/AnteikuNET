@@ -23,6 +23,7 @@ import { isIP } from "node:net"
 import { hostname as osHostname } from "node:os"
 import { TLSSocket } from "node:tls"
 import { Credentials, LoginLimiter, Sessions, sameSecret } from "./auth.mts"
+import type { Session } from "./auth.mts"
 import type { Controller, Snapshot } from "./control.mts"
 import { isAction } from "./control.mts"
 
@@ -180,7 +181,10 @@ function clientKey(req: IncomingMessage): string {
   return req.socket.remoteAddress ?? "unknown"
 }
 
-export function createApi(options: ApiOptions): ApiHandler {
+// A delegated panel can check the current service session but cannot issue or revoke one.
+export type OwnerSession = (req: IncomingMessage, version: string) => Readonly<Session> | null
+
+export function createApi(options: ApiOptions): ApiHandler & { ownerSession: OwnerSession } {
   const { credentials, controller } = options
   const sessions = options.sessions ?? new Sessions()
   const limiter = options.limiter ?? new LoginLimiter()
@@ -291,7 +295,7 @@ export function createApi(options: ApiOptions): ApiHandler {
     send(res, 200, { id: result.id, action: result.action, state: result.state })
   }
 
-  return async function handleApi(req, res, pathname) {
+  const handleApi: ApiHandler = async (req, res, pathname) => {
     const method = req.method ?? "GET"
     try {
       if (!hostAllowed(String(req.headers.host ?? ""))) throw new HttpError(421, "Unknown host.")
@@ -333,4 +337,8 @@ export function createApi(options: ApiOptions): ApiHandler {
       send(res, 500, { error: "Internal error." })
     }
   }
+
+  const ownerSession: OwnerSession = (req, version) =>
+    req.socket instanceof TLSSocket && version === credentialVersion ? session(req).session : null
+  return Object.assign(handleApi, { ownerSession })
 }

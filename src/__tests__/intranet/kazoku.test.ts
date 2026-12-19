@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { Readable } from "node:stream"
 import { TLSSocket } from "node:tls"
 import { createApi, type ApiHandler } from "../../../ops/intranet/api.mts"
-import { Credentials, LoginLimiter, writeCredentials } from "../../../ops/intranet/auth.mts"
+import { Credentials, LoginLimiter, Sessions, writeCredentials } from "../../../ops/intranet/auth.mts"
 import { readMirror } from "../../../ops/intranet/mirror.mts"
 import { Household, InvalidChange, wallTime } from "../../../ops/intranet/household.mts"
 import { createKazoku, homeConnection, homeRequest, STUDIO } from "../../../ops/intranet/kazoku.mts"
@@ -154,12 +154,14 @@ test("separate secure sessions, no-store, CSRF, logout, rotation and login throt
 })
 
 function client(api: { handle: ApiHandler }, path = "/api/kazoku") {
-  return async (body?: object, headers = {}) => {
+  return async (body?: object, headers = {}, method = body ? "POST" : "GET") => {
     const res = { setHeader: jest.fn(), writeHead: jest.fn(), end: jest.fn() }
-    await api.handle(request(body, headers), res as unknown as ServerResponse, path)
+    const req = request(body, headers)
+    req.method = method
+    await api.handle(req, res as unknown as ServerResponse, path)
     const [status, sent] = res.writeHead.mock.calls[0]
     expect(sent["Cache-Control"]).toBe("no-store")
-    return { status, cookie: res.setHeader.mock.calls[0]?.[1], board: JSON.parse(res.end.mock.calls[0][0] || "null") }
+    return { status, cookie: sent["Set-Cookie"] ?? res.setHeader.mock.calls[0]?.[1], board: JSON.parse(res.end.mock.calls[0][0] || "null") }
   }
 }
 
@@ -190,6 +192,94 @@ test("owner sign-in limits combine panel and service attempts independently of f
     expect((await client(api)({ action: "login", user: "Luz", password })).status).toBe(200)
     expect((await admin({ ...bad, password })).status).toBe(429)
     expect((await control({ ...bad, password })).status).toBe(429)
+  } finally { api.close() }
+})
+
+test("a live service login unlocks only the admin panel, with its own token and bounded lifetime", async () => {
+  const file = join(base, "credentials.json")
+  await writeCredentials(file, "Studio", password)
+  const credentials = new Credentials(file)
+  const sessions = new Sessions({ ttlMs: 120_000 })
+  const controller = { ids: [], snapshot: jest.fn().mockResolvedValue({ available: true, services: {} }), act: jest.fn() }
+  const handle = createApi({ credentials, controller, sessions })
+  const control = client({ handle }, "/api/session")
+  const status = client({ handle }, "/api/control")
+  const api = createKazoku(base, false, credentials, undefined, handle.ownerSession)
+  const admin = client(api, "/api/kazoku/admin")
+  const family = client(api)
+  const login = { user: " Studio ", password }
+  const unlock = { action: "unlock" }
+  const create = { action: "create", name: "Sam", password }
+  try {
+    const member = await family({ action: "login", user: "Luz", password })
+    const familyHeaders = { cookie: member.cookie, "x-csrf-token": member.board.csrf }
+    expect((await admin(unlock, familyHeaders)).status).toBe(401)
+    const service = await control(login)
+    expect(service.status).toBe(200)
+    const cookie = service.cookie.split(";")[0]
+    const current = await status(undefined, { cookie })
+    const headers = { cookie, "x-csrf-token": current.board.csrf }
+    expect(current.board.signedIn).toBe(true)
+    expect((await admin(unlock, { cookie })).status).toBe(403)
+    expect((await admin(unlock, { ...headers, origin: "https://other.test" })).status).toBe(403)
+    expect((await admin(unlock, { cookie, "x-csrf-token": member.board.csrf })).status).toBe(403)
+    expect((await admin(create, headers)).status).toBe(401)
+    const panel = await admin(unlock, headers)
+    expect(panel.status).toBe(200)
+    expect(panel.board.accounts).toEqual([{ name: "Luz", active: true }])
+    expect(panel.board.csrf).not.toBe(current.board.csrf)
+    expect(panel.board.expires).toBeLessThanOrEqual(Date.now() + 120_000)
+    const delegated = {
+      cookie: cookie + "; " + panel.cookie.split(";")[0],
+      "x-csrf-token": panel.board.csrf,
+    }
+    expect((await family(undefined, delegated)).board.user).toBe("")
+    expect((await admin(create, { ...delegated, cookie: panel.cookie })).status).toBe(401)
+    expect((await admin(create, { ...headers, cookie: delegated.cookie })).status).toBe(403)
+    expect((await admin(create, delegated)).status).toBe(200)
+    expect((await admin({ action: "logout" }, delegated)).status).toBe(204)
+    expect((await status(undefined, { cookie })).board.signedIn).toBe(true)
+    expect((await admin(create, delegated)).status).toBe(401)
+
+    const next = await admin(unlock, headers)
+    const reopened = { cookie: cookie + "; " + next.cookie.split(";")[0], "x-csrf-token": next.board.csrf }
+    expect((await control(undefined, headers, "DELETE")).status).toBe(204)
+    expect((await admin({ action: "disable", name: "Sam" }, reopened)).status).toBe(401)
+    expect((await admin(unlock, headers)).status).toBe(401)
+    expect((await family(undefined, familyHeaders)).board.user).toBe("Luz")
+    expect((await admin({ ...login, action: "login", password: password + " " })).status).toBe(401)
+    const direct = await admin({ ...login, action: "login" })
+    expect(direct.status).toBe(200)
+    expect((await status(undefined, { cookie: direct.cookie })).board.signedIn).toBe(false)
+  } finally { api.close() }
+})
+
+test("expiry and credential rotation revoke delegated access even before the next service status check", async () => {
+  const file = join(base, "credentials.json")
+  await writeCredentials(file, "Studio", password)
+  const credentials = new Credentials(file)
+  let now = Date.now()
+  const sessions = new Sessions({ now: () => now })
+  const controller = { ids: [], snapshot: jest.fn(), act: jest.fn() }
+  const handle = createApi({ credentials, controller, sessions })
+  const control = client({ handle }, "/api/session")
+  const api = createKazoku(base, false, credentials, undefined, handle.ownerSession)
+  const admin = client(api, "/api/kazoku/admin")
+  try {
+    for (const revoke of ["expiry", "rotation"]) {
+      const service = await control({ user: "Studio", password })
+      const headers = { cookie: service.cookie.split(";")[0], "x-csrf-token": service.board.csrf }
+      const panel = await admin({ action: "unlock" }, headers)
+      expect(panel.status).toBe(200)
+      expect(panel.cookie).toContain("Max-Age=600")
+      if (revoke === "expiry") now += sessions.ttlMs
+      else await writeCredentials(file, "Studio", password)
+      expect((await admin({ action: "unlock" }, headers)).status).toBe(401)
+      expect((await admin({ action: "disable", name: "Luz" }, {
+        cookie: headers.cookie + "; " + panel.cookie.split(";")[0], "x-csrf-token": panel.board.csrf,
+      })).status).toBe(401)
+      expect(db.members()).toEqual(["Luz"])
+    }
   } finally { api.close() }
 })
 

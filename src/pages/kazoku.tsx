@@ -1,6 +1,7 @@
 import * as React from "react"
 import type { HeadFC } from "gatsby"
 import type { Board, Item, Kind } from "../../ops/intranet/household.mts"
+import { localKazokuPreview } from "../lib/kazokuPreview"
 import FamilyAdmin from "../components/FamilyAdmin"
 import ShoppingList from "../components/ShoppingList"
 import Layout from "../components/Layout"
@@ -12,7 +13,7 @@ import type { Draft, Submit } from "../components/HouseholdForm"
 import "../styles/kazoku.css"
 
 function useBoard() {
-  const [board, setBoard] = React.useState<Board>()
+  const [board, setBoard] = React.useState<Board & { preview?: boolean }>()
   const [error, setError] = React.useState(0)
   const [busy, setBusy] = React.useState(false)
   const active = React.useRef<AbortController>()
@@ -171,6 +172,7 @@ function Section({ kind, board, submit }: { kind: Kind; board: Board; submit: Su
 function Hub() {
   const { t } = useLanguage()
   const { board, busy, error, refresh } = useBoard()
+  const demo = localKazokuPreview() && board?.preview === true
   const submit: Submit = (body, invalid) => refresh(body, board?.csrf, invalid)
   return <div className="kazoku">
     {error !== 0 && <div className="k-row" role="alert">
@@ -184,17 +186,22 @@ function Hub() {
     {!board && !error && <p role="status">{t("Opening your home…", "Abriendo tu hogar…")}</p>}
     {busy && <p role="status">{t("Updating…", "Actualizando…")}</p>}
     {board && <fieldset disabled={busy} key={board.user}>
+      {demo && <p className="k-demo">{t("Local demo · Example data only. Reset demo restores the sample board.",
+        "Demo local · Solo datos de ejemplo. Reinicia la demo para restaurar el tablero.")}</p>}
       <div className="k-account">
         <div><strong>{board.user || t("Home network", "Red de casa")}</strong>
           <div>{t("Home time", "Hora de casa")} · {board.zone}</div></div>
-        <FamilyAdmin changed={() => void refresh()} />
-        {board.user ? <button onClick={() => submit({ action: "logout" })}>{t("Sign out", "Cerrar sesión")}</button> :
+        <FamilyAdmin preview={demo} changed={() => void refresh()} />
+        {board.user || demo ? <button onClick={() => submit({ action: "logout" })}>
+          {demo ? t("Reset demo", "Reiniciar demo") : t("Sign out", "Cerrar sesión")}
+        </button> :
           <form className="k-row" onSubmit={e => {
             e.preventDefault()
-            submit({ action: "login", ...Object.fromEntries(new FormData(e.currentTarget)) })
+            const data = new FormData(e.currentTarget)
+            submit({ action: "login", user: String(data.get("user")).trim(), password: data.get("password") })
           }}>
-            <label>{t("Member", "Miembro")}<input name="user" autoComplete="username" autoCapitalize="none" required /></label>
-            <label>{t("Password", "Contraseña")}<input type="password" name="password" autoComplete="current-password" required /></label>
+            <label>{t("Member", "Miembro")}<input name="user" autoComplete="section-family username" autoCapitalize="none" spellCheck={false} required /></label>
+            <label>{t("Password", "Contraseña")}<input type="password" name="password" autoComplete="section-family current-password" required /></label>
             <button className="k-primary">{t("Sign in", "Iniciar sesión")}</button>
           </form>}
       </div>

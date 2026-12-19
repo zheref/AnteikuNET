@@ -1,5 +1,6 @@
 import * as React from "react"
 import { act, fireEvent, render, screen, within } from "@testing-library/react"
+import KazokuBanner from "../../components/KazokuBanner"
 import FamilyAdmin from "../../components/FamilyAdmin"
 import Kazoku from "../../pages/kazoku"
 
@@ -137,12 +138,15 @@ test("the owner can add a member through the locked panel and close the isolated
   HTMLDialogElement.prototype.showModal = function () { this.open = true }
   try {
     render(<FamilyAdmin changed={changed} />)
+    reply({ signedIn: false, services: [] })
     click("Admin")
-    enter("Owner", "Studio")
-    enter("Owner password", "fixture")
+    await screen.findByLabelText("Owner")
+    enter("Owner", " Studio ")
+    enter("Owner password", " fixture ")
     reply(admin)
     click("Unlock")
     await screen.findByText("+ Add member")
+    expect(JSON.parse(mock.mock.calls[1][1].body)).toEqual({ action: "login", user: "Studio", password: " fixture " })
     click("+ Add member")
     fireEvent.change(screen.getByLabelText(/^Member name/), { target: { value: "Sam" } })
     fireEvent.change(screen.getByLabelText(/^New password/), { target: { value: "fixture-only!" } })
@@ -152,7 +156,7 @@ test("the owner can add a member through the locked panel and close the isolated
     const confirm = screen.getByLabelText("Confirm password")
     expect(confirm).toHaveAttribute("aria-invalid", "true")
     expect(confirm).toHaveAccessibleDescription("Passwords do not match.")
-    expect(mock).toHaveBeenCalledTimes(1)
+    expect(mock).toHaveBeenCalledTimes(2)
     enter("Confirm password", "fixture-only!")
     expect(confirm).not.toHaveAttribute("aria-invalid")
     const name = screen.getByLabelText(/^Member name/)
@@ -173,15 +177,16 @@ test("the owner can add a member through the locked panel and close the isolated
     click("Save account")
     await screen.findByText("Sam")
     expect(changed).toHaveBeenCalledTimes(1)
-    expect(mock.mock.calls[4][0]).toBe("/api/kazoku/admin")
-    expect(mock.mock.calls[4][1].headers["X-CSRF-Token"]).toBe(admin.csrf)
-    expect(JSON.parse(mock.mock.calls[4][1].body)).toMatchObject({ action: "create", name: "Sam" })
+    expect(mock.mock.calls[5][0]).toBe("/api/kazoku/admin")
+    expect(mock.mock.calls[5][1].headers["X-CSRF-Token"]).toBe(admin.csrf)
+    expect(JSON.parse(mock.mock.calls[5][1].body)).toMatchObject({ action: "create", name: "Sam" })
     reply({}, 204)
     click("Lock & close")
-    expect(JSON.parse(mock.mock.calls[5][1].body)).toEqual({ action: "logout" })
+    expect(JSON.parse(mock.mock.calls[6][1].body)).toEqual({ action: "logout" })
+    reply({ signedIn: false, services: [] })
     click("Admin")
     expect(screen.queryByText("Sam")).toBeNull()
-    expect(screen.getByLabelText("Owner password")).toHaveValue("")
+    expect(await screen.findByLabelText("Owner password")).toHaveValue("")
   } finally { HTMLDialogElement.prototype.showModal = show }
 })
 
@@ -237,4 +242,72 @@ test("events that finished today leave room for the next appointment in Studio t
   expect(screen.queryByText(/Show all events/)).toBeNull()
   click("Show history")
   expect(screen.getByText("Morning 0")).toBeVisible()
+})
+
+describe("owner access and local preview", () => {
+  const show = HTMLDialogElement.prototype.showModal
+  beforeEach(() => { HTMLDialogElement.prototype.showModal = function () { this.open = true } })
+  afterEach(() => { HTMLDialogElement.prototype.showModal = show })
+
+  test("Admin exchanges only the active service session and uses the separate token to close", async () => {
+    const changed = jest.fn()
+    render(<FamilyAdmin changed={changed} />)
+    expect(mock).not.toHaveBeenCalled()
+    reply({ signedIn: true, csrf: "service-token", services: [] })
+    reply({ csrf: "panel-token", expires: Date.now() + 60000, accounts: [] })
+    click("Admin")
+    expect(await screen.findByText("+ Add member")).toBeVisible()
+    expect(screen.getByText(/Closing this panel keeps you signed in/)).toBeVisible()
+    expect(screen.queryByLabelText("Owner password")).toBeNull()
+    expect(mock.mock.calls[0]).toEqual(["/api/control", expect.objectContaining({
+      cache: "no-store", credentials: "same-origin",
+    })])
+    expect(mock.mock.calls[1][0]).toBe("/api/kazoku/admin")
+    expect(mock.mock.calls[1][1].headers["X-CSRF-Token"]).toBe("service-token")
+    expect(JSON.parse(mock.mock.calls[1][1].body)).toEqual({ action: "unlock" })
+    reply({}, 204)
+    click("Close")
+    expect(mock.mock.calls[2][1].headers["X-CSRF-Token"]).toBe("panel-token")
+    expect(JSON.parse(mock.mock.calls[2][1].body)).toEqual({ action: "logout" })
+    expect(changed).not.toHaveBeenCalled()
+  })
+
+  test("expired services sign-in falls back to the owner form with specific credential help", async () => {
+    render(<FamilyAdmin changed={jest.fn()} />)
+    reply({ signedIn: true, csrf: "old-token", services: [] })
+    reply({}, 403)
+    click("Admin")
+    expect(await screen.findByRole("alert")).toHaveTextContent("service session expired")
+    expect(screen.getByText(/start and stop services/)).toBeVisible()
+    enter("Owner", "Sam")
+    enter("Owner password", "example")
+    reply({}, 401)
+    click("Unlock")
+    expect(await screen.findByText(/Family accounts cannot unlock/)).toBeVisible()
+    expect(screen.getByLabelText("Owner")).toHaveValue("Sam")
+    expect(screen.getByLabelText("Owner password")).toHaveValue("")
+    expect(mock.mock.calls[2][1].headers["X-CSRF-Token"]).toBe("")
+    expect(screen.queryByText("+ Add member")).toBeNull()
+  })
+
+  test("the development board labels synthetic counts and has a read-only roster without credential fields", async () => {
+    const previous = process.env.NODE_ENV
+    try {
+      Object.assign(process.env, { NODE_ENV: "development" })
+      reply({ ...member, preview: true })
+      reply({ preview: true, notices: 2, tasks: 1, events: 3 })
+      render(<><Kazoku /><KazokuBanner /></>)
+      expect(await screen.findByText(/Local demo · Example data/)).toBeVisible()
+      expect(await screen.findByText("Kazoku · Demo")).toBeVisible()
+      expect(screen.getByRole("button", { name: "Reset demo" })).toBeVisible()
+      reply({ csrf: "demo", expires: Date.now() + 60000, accounts: [{ name: "Sample", active: true }] })
+      click("Admin")
+      expect(await screen.findByText("Sample")).toBeVisible()
+      expect(screen.queryByText("+ Add member")).toBeNull()
+      expect(screen.queryByText("Reset password")).toBeNull()
+      expect(document.querySelector("input[type=password]")).toBeNull()
+      expect(mock.mock.calls.map(c => c[0])).toEqual(["/api/kazoku", "/api/kazoku/counts", "/api/kazoku/admin"])
+      expect(JSON.parse(mock.mock.calls[2][1].body)).toEqual({ action: "preview" })
+    } finally { Object.assign(process.env, { NODE_ENV: previous }) }
+  })
 })

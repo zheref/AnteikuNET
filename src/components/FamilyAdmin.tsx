@@ -1,16 +1,19 @@
 import * as React from "react"
 import type { Account } from "../../ops/intranet/household.mts"
+import { fetchControlStatus } from "../lib/control"
 import { useLanguage } from "./Language"
 
 type Admin = { csrf: string; accounts: Account[]; expires: number }
 type Field = "name" | "password" | "confirm"
 type Action = "create" | "restore" | "reset"
 
-export default function FamilyAdmin({ changed }: { changed: () => void }) {
+export default function FamilyAdmin({ changed, preview = false }: { changed: () => void; preview?: boolean }) {
   const { t } = useLanguage()
   const dialog = React.useRef<HTMLDialogElement>(null)
   const [open, setOpen] = React.useState(false)
   const [admin, setAdmin] = React.useState<Admin>()
+  const [viaControl, setViaControl] = React.useState(false)
+  const [checking, setChecking] = React.useState(false)
   const [pending, setPending] = React.useState(false)
   const [edit, setEdit] = React.useState<{ action: Action; name: string }>()
   const [message, setMessage] = React.useState("")
@@ -26,6 +29,7 @@ export default function FamilyAdmin({ changed }: { changed: () => void }) {
       body: JSON.stringify({ action: "logout" }), keepalive: true,
     }).catch(() => {})
     setAdmin(undefined)
+    setViaControl(false)
     setOpen(false)
     setMessage("")
     setError("")
@@ -48,9 +52,19 @@ export default function FamilyAdmin({ changed }: { changed: () => void }) {
     setMessage("")
     const controller = new AbortController()
     const timeout = window.setTimeout(() => controller.abort(), 15000)
+    const opening = body.action === "unlock" || body.action === "preview"
+    setChecking(opening)
     try {
+      let csrf = admin?.csrf ?? ""
+      if (body.action === "unlock") {
+        // A family session never authenticates the owner. Only exchange a current
+        // service session, and only after an explicit click on Admin.
+        const control = await fetchControlStatus((url, init) => fetch(url, { ...init, signal: controller.signal }))
+        if (!control.signedIn || !control.csrf) return
+        csrf = control.csrf
+      }
       const res = await fetch("/api/kazoku/admin", {
-        method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": admin?.csrf ?? "" },
+        method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
         body: JSON.stringify(body), cache: "no-store", signal: controller.signal,
       })
       if (res.status === 409 && edit?.action === "create") {
@@ -72,7 +86,9 @@ export default function FamilyAdmin({ changed }: { changed: () => void }) {
       if (!res.ok) throw res.status
       setAdmin(await res.json())
       setEdit(undefined)
-      if (body.action !== "login") {
+      if (opening || body.action === "login") {
+        setViaControl(body.action === "unlock")
+      } else {
         setMessage(t("Account updated.", "Cuenta actualizada."))
         changed()
       }
@@ -81,13 +97,20 @@ export default function FamilyAdmin({ changed }: { changed: () => void }) {
         setAdmin(undefined)
         setEdit(undefined)
       }
-      setError(code === 401 || code === 403 ? t("Sign in with the AnteikuNET owner account.", "Usa la cuenta del propietario de AnteikuNET.")
+      setError(body.action === "unlock" && (code === 401 || code === 403)
+        ? t("Your service session expired. Sign in below.", "Tu sesión de servicios caducó. Inicia sesión aquí.")
+        : code === 401 && body.action === "login"
+          ? t("Check the username and password you use to control services. Family accounts cannot unlock Admin.",
+            "Verifica el usuario y la contraseña que usas para controlar los servicios. Las cuentas familiares no permiten administrar.")
+        : code === 401 ? t("Your admin session expired. Sign in again.", "Tu sesión de administración caducó. Vuelve a iniciar sesión.")
+        : code === 403 ? t("Access denied. Refresh Kazoku over home HTTPS.", "Acceso denegado. Recarga Kazoku por HTTPS en casa.")
         : code === 409 ? t("That name is taken or its status changed.", "El nombre ya existe o su estado cambió.")
         : code === 422 ? t("Check the name and use a stronger password.", "Revisa el nombre y usa una contraseña más segura.")
         : code === 429 ? t("Too many attempts. Try again later.", "Demasiados intentos. Inténtalo más tarde.")
         : t("Administration unavailable. Try again.", "Administración no disponible. Inténtalo de nuevo."))
     } finally {
       window.clearTimeout(timeout)
+      setChecking(false)
       setPending(false)
     }
   }
@@ -102,24 +125,32 @@ export default function FamilyAdmin({ changed }: { changed: () => void }) {
   const restore = t("Restore", "Reactivar")
   const disable = t("Disable", "Desactivar")
   return <>
-    <button type="button" onClick={() => setOpen(true)}><span aria-hidden="true">⚙︎ </span>{t("Admin", "Administrar")}</button>
+    <button type="button" onClick={() => {
+      setOpen(true)
+      void send({ action: preview ? "preview" : "unlock" })
+    }}><span aria-hidden="true">⚙︎ </span>{t("Admin", "Administrar")}</button>
     {open && <dialog className="k-admin" ref={dialog} aria-labelledby="family-title"
       onCancel={e => { e.preventDefault(); if (!pending) close() }}>
       <div className="k-row">
         <h2 id="family-title">{t("Family accounts", "Cuentas familiares")}</h2>
-        <button disabled={pending} onClick={close}>{admin ? t("Lock & close", "Bloquear y cerrar") : t("Close", "Cerrar")}</button>
+        <button disabled={pending} onClick={close}>{admin && !preview && !viaControl ? t("Lock & close", "Bloquear y cerrar") : t("Close", "Cerrar")}</button>
       </div>
+      {preview && <p className="k-demo">{t("Local demo · Read-only sample accounts.", "Demo local · Cuentas de ejemplo de solo lectura.")}</p>}
+      {admin && viaControl && <p>{t("Unlocked with your service login. Closing this panel keeps you signed in. On shared devices, sign out in ",
+        "Usaste tu sesión de servicios. Cerrar este panel mantiene tu sesión abierta. En equipos compartidos, cierra sesión en ")}
+        <a href="/">{t("Services", "Servicios")}</a>.</p>}
       <fieldset disabled={pending}>
-        {!admin ? <form className="k-form" onSubmit={e => {
+        {!admin ? checking || preview ? null : <form className="k-form" onSubmit={e => {
           e.preventDefault()
           const data = new FormData(e.currentTarget)
-          e.currentTarget.reset()
-          void send({ action: "login", user: data.get("user"), password: data.get("password") })
+          e.currentTarget.querySelector<HTMLInputElement>("input[type=password]")!.value = ""
+          void send({ action: "login", user: String(data.get("user")).trim(), password: data.get("password") })
         }}>
-          <p>{t("Use the AnteikuNET owner login. This panel locks after 10 minutes.",
-            "Usa la cuenta del propietario de AnteikuNET. Este panel se bloquea en 10 minutos.")}</p>
-          <label>{t("Owner", "Propietario")}<input required name="user" autoCapitalize="none" autoComplete="username" /></label>
-          <label>{t("Owner password", "Contraseña del propietario")}<input required name="password" type="password" autoComplete="current-password" /></label>
+          <p>{t("Use the same AnteikuNET login you use to start and stop services. Family members sign in on the board. Admin locks after 10 minutes.",
+            "Usa las mismas credenciales de AnteikuNET que usas para iniciar y detener servicios. Tu familia inicia sesión en el tablero. Este panel se bloquea en 10 minutos.")}</p>
+          <label>{t("Owner", "Propietario")}<input required name="user" autoCapitalize="none" spellCheck={false} autoComplete="section-owner username" /></label>
+          <label>{t("Owner password", "Contraseña del propietario")}<input required name="password" type="password" autoComplete="section-owner current-password" /></label>
+          {error && <p role="alert">{error}</p>}
           <button className="k-primary">{t("Unlock", "Desbloquear")}</button>
         </form> : edit ? <form className="k-form" onChange={e => {
           const name = (e.target as HTMLInputElement).name
@@ -163,19 +194,19 @@ export default function FamilyAdmin({ changed }: { changed: () => void }) {
         </form> : <>
           <ul>{admin.accounts.map(({ name, active }) => <li key={name}>
             <strong>{name}</strong> · {active ? t("Active", "Activo") : t("Disabled", "Inactivo")}
-            <div className="k-row">
+            {!preview && <div className="k-row">
               <button onClick={() => begin(active ? "reset" : "restore", name)}>{active ? reset : restore}</button>
               {active && <button onClick={() => {
                 if (window.confirm(t(`Disable ${name}? Their data will be kept.`, `¿Desactivar a ${name}? Se conservarán sus datos.`))) {
                   void send({ action: "disable", name })
                 }
               }}>{disable}</button>}
-            </div>
+            </div>}
           </li>)}</ul>
-          <button className="k-primary" onClick={() => begin("create")}>+ {create}</button>
+          {!preview && <button className="k-primary" onClick={() => begin("create")}>+ {create}</button>}
         </>}
       </fieldset>
-      {error && <p role="alert">{error}</p>}
+      {error && (admin || preview) && <p role="alert">{error}</p>}
       <p role="status">{pending ? t("Working…", "Procesando…") : message}</p>
     </dialog>}
   </>

@@ -3,7 +3,7 @@ import { isIPv4 } from "node:net"
 import type { Socket } from "node:net"
 import { TLSSocket } from "node:tls"
 import { CSRF_HEADER, HttpError, MAX_CONCURRENT_SIGN_INS, readCookie, readJson, sameOrigin, send } from "./api.mts"
-import type { ApiHandler } from "./api.mts"
+import type { ApiHandler, OwnerSession } from "./api.mts"
 import { Credentials, CredentialError, LoginLimiter, MAX_PASSWORD_LENGTH, sameSecret, Sessions } from "./auth.mts"
 import type { Session } from "./auth.mts"
 import { readMirror } from "./mirror.mts"
@@ -33,9 +33,15 @@ export function homeRequest(req: IncomingMessage, allowName: boolean) {
     !Object.keys(req.headers).some(key => key === "forwarded" || key === "x-real-ip" || key.startsWith("x-forwarded-"))
 }
 
-export function createKazoku(base: string, allowName: boolean, owner?: Credentials, ownerLimiter = new LoginLimiter()) {
+export function createKazoku(
+  base: string,
+  allowName: boolean,
+  owner?: Credentials,
+  ownerLimiter = new LoginLimiter(),
+  ownerSession?: OwnerSession,
+) {
   const admins = new Sessions({ ttlMs: 10 * 60_000, max: 4 })
-  const versions = new WeakMap<Session, string>()
+  const grants = new WeakMap<Session, { version: string; parent?: Readonly<Session> }>()
   let adminBusy = false
 
   const manage: ApiHandler = async (req, res) => {
@@ -49,22 +55,37 @@ export function createKazoku(base: string, allowName: boolean, owner?: Credentia
     let session = admins.get(previous)
     adminBusy = true
     try {
-      if (body.action === "login") {
-        const peer = req.socket.remoteAddress!
-        if (ownerLimiter.retryAfter(peer)) throw new HttpError(429, "Try later")
-        ownerLimiter.fail(peer)
-        if (!await owner.verify(body.user, body.password) || await owner.version() !== version) {
-          throw new HttpError(401, "Owner required")
+      const csrf = req.headers[CSRF_HEADER]
+      if (body.action === "login" || body.action === "unlock") {
+        let parent: Readonly<Session> | undefined
+        if (body.action === "unlock") {
+          // The service CSRF token is accepted only for this exchange, never for mutations.
+          parent = ownerSession?.(req, version) ?? undefined
+          if (!parent) throw new HttpError(401, "Owner required")
+          if (typeof csrf !== "string" || !sameSecret(csrf, parent.csrf)) throw new HttpError(403, "Refresh")
+        } else {
+          const peer = req.socket.remoteAddress!
+          if (ownerLimiter.retryAfter(peer)) throw new HttpError(429, "Try later")
+          ownerLimiter.fail(peer)
+          if (!await owner.verify(body.user, body.password) || await owner.version() !== version) {
+            throw new HttpError(401, "Owner required")
+          }
+          ownerLimiter.succeed(peer)
         }
-        ownerLimiter.succeed(peer)
         admins.delete(previous)
         const created = admins.create()
         session = created.session
-        versions.set(session, version)
-        res.setHeader("Set-Cookie", cookie(created.token, admins.ttlMs / 1000, true))
+        if (parent) session.expires = Math.min(session.expires, parent.expires)
+        grants.set(session, { version, parent })
+        const age = Math.ceil((session.expires - Date.now()) / 1000)
+        res.setHeader("Set-Cookie", cookie(created.token, age, true))
       } else {
-        if (!session || versions.get(session) !== version) throw new HttpError(401, "Owner required")
-        const csrf = req.headers[CSRF_HEADER]
+        const grant = session && grants.get(session)
+        // A delegated session also ends when its original service session goes away.
+        if (!session || !grant || grant.version !== version ||
+            (grant.parent && grant.parent !== ownerSession?.(req, version))) {
+          throw new HttpError(401, "Owner required")
+        }
         if (typeof csrf !== "string" || !sameSecret(csrf, session.csrf)) throw new HttpError(403, "Refresh")
         if (body.action === "logout") {
           admins.delete(previous)

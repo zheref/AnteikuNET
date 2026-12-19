@@ -416,7 +416,7 @@ export async function runServe(
     throw new Error("https.json address does not match the TLS certificate")
   }
   const hasLanName = Boolean(leaf?.checkHost(LAN_NAME, { subject: "never", wildcards: false }))
-  // Both owner sign-in routes check the same credential. Share only their per-peer attempt limit.
+  // Both owner sign-in routes check the same credential. Limit attempts together.
   const ownerLimiter = new LoginLimiter()
   const control = createApi({
     credentials,
@@ -427,7 +427,7 @@ export async function runServe(
   })
   // Only the installed, certificate-verified Studio job can open household storage.
   const home = lan?.ip === STUDIO && (options.host === "0.0.0.0" || options.host === STUDIO)
-  const kazoku = home ? createKazoku(dirname(root), hasLanName, credentials, ownerLimiter) : null
+  const kazoku = home ? createKazoku(dirname(root), hasLanName, credentials, ownerLimiter, control.ownerSession) : null
   const api: ApiHandler = (req, res, path) => kazoku && path.startsWith("/api/kazoku")
     ? kazoku.handle(req, res, path) : control(req, res, path)
   const handle = createHandler({ root, log, api })
