@@ -103,7 +103,7 @@ test("failed requests hide private content and retry uses the current identity",
   await screen.findByText("Laundry")
   reply({}, 409)
   click("Claim")
-  expect(await screen.findByRole("alert")).toHaveTextContent("Check dates")
+  expect(await screen.findByRole("alert")).toHaveTextContent("This item changed")
   reply({}, 401)
   click("Refresh")
   await screen.findByText(/Sign in again/)
@@ -114,4 +114,17 @@ test("failed requests hide private content and retry uses the current identity",
   expect(within(screen.getByRole("main")).queryByText("Tasks")).toBeNull()
   await act(async () => { window.dispatchEvent(new Event("pagehide")) })
   expect(screen.queryByText("Sign in")).toBeNull()
+})
+
+
+test("an inactive assignee stays visible and rejected fields carry inline guidance", async () => {
+  reply({ ...member, items: [{ ...task, assignee: "Jo" }] })
+  render(<Kazoku />)
+  await screen.findByText("Laundry")
+  click("Edit")
+  expect(screen.getByLabelText("Assigned to")).toHaveValue("Jo")
+  reply({ field: "assignee" }, 422)
+  click("Save")
+  expect(await screen.findByText(/Choose an active member/)).toBeVisible()
+  expect(screen.getByRole("combobox", { name: /Assigned to/ })).toHaveAttribute("aria-invalid", "true")
 })

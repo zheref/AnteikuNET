@@ -29,36 +29,36 @@ export interface Board {
 type Input = Record<string, unknown>
 export class InvalidChange extends Error {}
 
-function check(condition: unknown): asserts condition {
-  if (!condition) throw new InvalidChange()
+function check(condition: unknown, field = ""): asserts condition {
+  if (!condition) throw new InvalidChange(field)
 }
 
 // All dates use the Studio's wall clock, including on devices set to other time zones.
 export function wallTime(date: Date) {
   return new Date(+date - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 }
-function dateField(value: unknown, dateOnly = false): string {
-  check(typeof value === "string" && (dateOnly ? /^20\d\d-\d\d-\d\d$/ : /^20\d\d-\d\d-\d\dT\d\d:\d\d$/).test(value))
+function dateField(value: unknown, field: string, dateOnly = false): string {
+  check(typeof value === "string" && (dateOnly ? /^20\d\d-\d\d-\d\d$/ : /^20\d\d-\d\d-\d\dT\d\d:\d\d$/).test(value), field)
   const local = dateOnly ? value + "T12:00" : value
   const parsed = new Date(local)
-  check(Number.isFinite(+parsed) && wallTime(parsed) === local)
+  check(Number.isFinite(+parsed) && wallTime(parsed) === local, field)
   return value
 }
 
 function fields(input: Input, members: string[], now: string) {
   const { title, kind } = input
-  check(typeof title === "string" && title.trim() && title.length <= 240)
+  check(typeof title === "string" && title.trim() && title.length <= 240 && !title.includes("\0"), "title")
   check(kind === "event" || kind === "task" || kind === "notice")
   const audience = input.audience ?? (kind === "event" ? "private" : "family")
   check(audience === "family" || (audience === "lan" && kind !== "task") ||
     (kind === "event" && (audience === "private" || audience === "busy")))
-  const start = kind === "notice" ? "" : dateField(input.start, kind === "task")
-  const end = kind === "event" || (kind === "notice" && input.end) ? dateField(input.end) : ""
-  if (kind === "event") check(end > start)
-  if (kind === "notice" && end) check(end > now)
+  const start = kind === "notice" ? "" : dateField(input.start, "start", kind === "task")
+  const end = kind === "event" || (kind === "notice" && input.end) ? dateField(input.end, "end") : ""
+  if (kind === "event") check(end > start, "end")
+  if (kind === "notice" && end) check(end > now, "end")
   const assignee = kind === "task" ? input.assignee ?? "" : ""
   const repeat = kind === "task" ? input.repeat ?? "once" : "once"
-  check(typeof assignee === "string" && (!assignee || members.includes(assignee)))
+  check(typeof assignee === "string" && (!assignee || members.includes(assignee)), "assignee")
   check(repeat === "once" || repeat === "daily" || repeat === "weekly")
   return { title: title.trim(), kind, audience, start, end, assignee, repeat }
 }

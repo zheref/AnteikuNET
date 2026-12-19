@@ -15,7 +15,7 @@ function useBoard() {
   const [busy, setBusy] = React.useState(false)
   const active = React.useRef<AbortController>()
   const writing = React.useRef(false)
-  const refresh = React.useCallback(async (body?: Record<string, unknown>, csrf = "") => {
+  const refresh = React.useCallback(async (body?: Record<string, unknown>, csrf = "", invalid?: (field: string) => void) => {
     if (active.current && (!body || writing.current)) return false
     active.current?.abort()
     writing.current = !!body
@@ -29,12 +29,19 @@ function useBoard() {
         signal: controller.signal, headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
         body: body && JSON.stringify(body),
       })
+      if (response.status === 422 && invalid) {
+        const { field } = await response.json()
+        if (active.current === controller) {
+          invalid(field)
+          setError(0)
+        }
+        return false
+      }
       if (!response.ok) throw response.status
       const next: Board = await response.json()
       if (active.current !== controller) return false
       setBoard(next)
-      if (body) setError(0)
-      else setError(code => code === 409 ? code : 0)
+      setError(0)
       return true
     } catch (reason) {
       if (active.current !== controller) return false
@@ -98,8 +105,8 @@ function Section({ kind, board, submit }: { kind: Kind; board: Board; submit: Su
         {user && !draft && <button onClick={() => setDraft({ kind })}>+ {add}</button>}
       </div>
       {draft && <HouseholdForm draft={draft} board={board} close={() => setDraft(undefined)}
-        submit={async body => {
-          const saved = await submit(body)
+        submit={async (body, invalid) => {
+          const saved = await submit(body, invalid)
           if (saved) setDraft(undefined)
           return saved
         }} />}
@@ -135,17 +142,18 @@ function Section({ kind, board, submit }: { kind: Kind; board: Board; submit: Su
 function Hub() {
   const { t } = useLanguage()
   const { board, busy, error, refresh } = useBoard()
-  const submit: Submit = body => refresh(body, board?.csrf)
+  const submit: Submit = (body, invalid) => refresh(body, board?.csrf, invalid)
   return <div className="kazoku">
     {error !== 0 && <div className="k-row" role="alert">
       {error === 401 ? t("Sign in again with your household account.", "Inicia sesión de nuevo con tu cuenta familiar.")
         : error === 429 ? t("Too many attempts. Try again later.", "Demasiados intentos. Inténtalo más tarde.")
-        : error === 409 ? t("Check dates and permissions. Refresh if someone changed this item.",
-          "Revisa las fechas y permisos. Actualiza si alguien modificó este elemento.")
+        : error === 409 ? t("This item changed or is unavailable. Refresh and reopen it.",
+          "El elemento cambió o no está disponible. Actualiza y vuelve a abrirlo.")
         : t("Connect to home Wi-Fi and open AnteikuNET over HTTPS.", "Conéctate a la red de casa y abre AnteikuNET por HTTPS.")}
       <button onClick={() => void refresh()}>{t("Refresh", "Actualizar")}</button>
     </div>}
     {!board && !error && <p role="status">{t("Opening your home…", "Abriendo tu hogar…")}</p>}
+    {busy && <p role="status">{t("Updating…", "Actualizando…")}</p>}
     {board && <fieldset disabled={busy} key={board.user}>
       <div className="k-account">
         <div><strong>{board.user || t("Home network", "Red de casa")}</strong>

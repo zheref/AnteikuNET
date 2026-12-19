@@ -3,7 +3,7 @@ import type { Board, Item, Kind } from "../../ops/intranet/household.mts"
 import { useLanguage } from "./Language"
 
 export interface Draft { kind: Kind; item?: Item }
-export type Submit = (body: Record<string, unknown>) => Promise<boolean>
+export type Submit = (body: Record<string, unknown>, invalid?: (field: string) => void) => Promise<boolean>
 
 export function HouseholdForm({ board, draft, submit, close }: {
   board: Board; draft: Draft; submit: Submit; close: () => void
@@ -14,32 +14,46 @@ export function HouseholdForm({ board, draft, submit, close }: {
   const task = kind === "task"
   const [start, setStart] = React.useState(item?.start ?? (task ? board.today : ""))
   const [audience, setAudience] = React.useState<string>(item?.audience ?? (event ? "private" : "family"))
+  const [error, setError] = React.useState("")
+  const errorId = React.useId()
+  const mark = (field: string) => error === field ? { "aria-invalid": true, "aria-describedby": errorId } : {}
+  const message = (field: string, en: string, es: string) => error === field &&
+    <span role="alert" id={errorId}>{t(en, es)}</span>
+  const inactive = item?.assignee && !board.members.includes(item.assignee)
   const heading = event ? t("Event", "Evento") : task ? t("Task", "Tarea") : t("Notice", "Aviso")
   return (
     <form className="k-form" onSubmit={e => {
       e.preventDefault()
+      setError("")
       submit({ ...Object.fromEntries(new FormData(e.currentTarget)), kind, id: item?.id,
-        version: item?.version, action: item ? "edit" : "create" })
+        version: item?.version, action: item ? "edit" : "create" }, setError)
     }}>
       <h3>{heading}</h3>
       <label>{t("Title", "Título")}
-        <input autoFocus name="title" required maxLength={240} defaultValue={item?.title} />
+        <input {...mark("title")} autoFocus name="title" required maxLength={240} defaultValue={item?.title} />
+        {message("title", "Enter a title.", "Escribe un título.")}
       </label>
       {event && <div className="k-row">
-        <label>{t("Starts", "Inicio")}<input type="datetime-local" name="start" required
-          value={start} onChange={e => setStart(e.target.value)} /></label>
-        <label>{t("Ends", "Fin")}<input type="datetime-local" name="end" required min={start}
-          defaultValue={item?.end} /></label>
+        <label>{t("Starts", "Inicio")}<input type="datetime-local" name="start" {...mark("start")} required
+          value={start} onChange={e => setStart(e.target.value)} />
+          {message("start", "Choose a valid start time.", "Elige una hora de inicio válida.")}</label>
+        <label>{t("Ends", "Fin")}<input type="datetime-local" name="end" {...mark("end")} required min={start}
+          defaultValue={item?.end} />
+          {message("end", "Choose an end after the start.", "Elige un final posterior al inicio.")}</label>
       </div>}
       {kind === "notice" && <label>{t("Expires (optional)", "Vence (opcional)")}
-        <input type="datetime-local" name="end" defaultValue={item?.end} />
+        <input type="datetime-local" name="end" {...mark("end")} defaultValue={item?.end} />
+        {message("end", "Choose a future time.", "Elige una hora futura.")}
       </label>}
       {task ? <div className="k-row">
-        <label>{t("Due", "Fecha límite")}<input type="date" required name="start" defaultValue={start} /></label>
-        <label>{t("Assigned to", "Responsable")}<select name="assignee" defaultValue={item?.assignee}>
+        <label>{t("Due", "Fecha límite")}<input type="date" required name="start" {...mark("start")} defaultValue={start} />
+          {message("start", "Choose a valid date.", "Elige una fecha válida.")}</label>
+        <label>{t("Assigned to", "Responsable")}<select name="assignee" {...mark("assignee")} defaultValue={item?.assignee}>
+          {inactive && <option value={item?.assignee}>{item?.assignee} · {t("Inactive", "Inactivo")}</option>}
           <option value="">{t("Anyone", "Cualquiera")}</option>
           {board.members.map(name => <option key={name}>{name}</option>)}
-        </select></label>
+        </select>
+          {message("assignee", "Choose an active member or Anyone.", "Elige un miembro activo o Cualquiera.")}</label>
         <label>{t("Repeat", "Repetir")}<select name="repeat" defaultValue={item?.repeat}>
           <option value="once">{t("Once", "Una vez")}</option>
           <option value="daily">{t("Daily", "Cada día")}</option>

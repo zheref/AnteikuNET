@@ -9,9 +9,10 @@ import { Household, InvalidChange, wallTime } from "./household.mts"
 import type { Board } from "./household.mts"
 
 export const STUDIO = "192.168.1.81"
-const COOKIE = "__Host-kazoku"
+// The Studio hosts sibling HTTPS apps on other ports. Scope the cookie to this API.
+const COOKIE = "__Secure-kazoku"
 function cookie(token: string, age: number) {
-  return `${COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}`
+  return `${COOKIE}=${token}; Path=/api/kazoku; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}`
 }
 
 // Only the directly connected Studio LAN. Never derive trust from forwarding headers.
@@ -87,6 +88,10 @@ export function createKazoku(base: string, allowName: boolean) {
       }
       send(res, 200, board)
     } catch (error) {
+      if (error instanceof InvalidChange && error.message) {
+        send(res, 422, { field: error.message })
+        return
+      }
       const status = error instanceof HttpError ? error.status : error instanceof InvalidChange ? 409 : 503
       send(res, status, { error: "Request refused" })
     }
