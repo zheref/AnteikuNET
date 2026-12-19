@@ -1798,14 +1798,23 @@ body {
 }
 
 .qr__dialog {
+  /* The dialog lives inside .card__qr, which ignores the pointer so taps around
+     the QR button still open the card. Without this, the dialog and its Close
+     button inherited pointer-events: none and taps fell through to the page. */
+  pointer-events: auto;
+  /* iOS Safari only fires click on a tapped backdrop when it is "clickable". */
+  cursor: pointer;
   width: min(22rem, 100% - 2rem);
   padding: 0;
-  max-height: calc(100% - 2rem);
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 .qr__dialog::backdrop {
   background: rgb(var(--coffee) / 0.56);
+  cursor: pointer;
 }
 
 .qr__content {
@@ -1850,4 +1859,38 @@ body {
   color: var(--text);
   -webkit-user-select: text;
   user-select: text;
+}
+
+.qr__content {
+  cursor: auto;
+}
+
+/* One large, full-width Close button at the bottom: an easy thumb target on a
+   phone, and still a clear, tidy action on a computer. */
+.qr__close {
+  align-self: stretch;
+  width: 100%;
+  min-width: 48px;
+  min-height: 48px;
+  margin-top: 0.25rem;
+  padding: 0.75rem 1.5rem;
+  border-radius: var(--radius-pill);
+  background: rgb(var(--coffee));
+  color: var(--cream);
+  box-shadow: none;
+  font-size: 1.0625rem;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: rgb(var(--coffee) / 0.2);
+}
+
+.qr__close:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .qr__close {
+    border: 2px solid ButtonText;
+  }
 }

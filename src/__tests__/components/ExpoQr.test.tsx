@@ -1,3 +1,5 @@
+import fs from "fs"
+import path from "path"
 import * as React from "react"
 import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import "@testing-library/jest-dom"
@@ -116,4 +118,36 @@ test("the QR dialog is bilingual", async () => {
   const dialog = screen.getByRole("dialog", { name: "Ztyle (Expo Go)" })
   expect(dialog).toHaveTextContent("Escanea con la cámara de tu iPhone para abrir en Expo Go")
   expect(within(dialog).getByRole("button", { name: "Cerrar" })).toBeInTheDocument()
+})
+
+test("the QR dialog and its Close button accept taps despite the card QR strip ignoring the pointer", async () => {
+  const css = fs.readFileSync(path.join(__dirname, "../../styles/global.css"), "utf8")
+  const rule = (selector: string) => {
+    const start = css.indexOf(`\n${selector} {`)
+    expect(start).toBeGreaterThan(-1)
+    return css.slice(start, css.indexOf("}", start))
+  }
+  // The dialog is rendered inside .card__qr (pointer-events: none), so it must opt back in.
+  expect(rule(".card__qr")).toContain("pointer-events: none")
+  expect(rule(".qr__dialog")).toContain("pointer-events: auto")
+  expect(rule(".qr__dialog")).toContain("overflow-y: auto")
+  expect(rule(".qr__dialog")).toContain("100dvh")
+  expect(rule(".qr__dialog::backdrop")).toContain("cursor: pointer")
+  const close = rule(".qr__close")
+  expect(close).toContain("min-height: 48px")
+  expect(close).toContain("min-width: 48px")
+  expect(close).toContain("width: 100%")
+  expect(close).toContain("touch-action: manipulation")
+})
+
+test("the QR dialog's Close button is a full-width button labelled Close", async () => {
+  await openNative()
+  fireEvent.click(screen.getByRole("button", { name: "Show QR code for GymKai (Expo Go)" }))
+  const dialog = screen.getByRole("dialog", { name: "GymKai (Expo Go)" })
+  const close = within(dialog).getByRole("button", { name: "Close" })
+  expect(close).toHaveClass("qr__close")
+  // The dialog is nested in the card's QR strip, whose pointer-events: none it must override (see the CSS test).
+  expect(dialog.closest(".card__qr")).not.toBeNull()
+  fireEvent.click(close)
+  expect(screen.queryByRole("dialog")).toBeNull()
 })
