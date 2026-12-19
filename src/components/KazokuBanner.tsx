@@ -4,9 +4,12 @@ import { useLanguage } from "./Language"
 
 export default function KazokuBanner() {
   const { t } = useLanguage()
-  const [counts, setCounts] = React.useState<Counts>()
+  const [counts, setCounts] = React.useState<Counts | null>()
   React.useEffect(() => {
-    if (location.protocol !== "https:") return
+    if (location.protocol !== "https:") {
+      setCounts(null)
+      return
+    }
     let active: AbortController | undefined
     async function load() {
       if (document.hidden) return
@@ -14,10 +17,10 @@ export default function KazokuBanner() {
       const request = active = new AbortController()
       try {
         const res = await fetch("/api/kazoku/counts", { cache: "no-store", credentials: "omit", signal: request.signal })
-        const next = res.ok ? await res.json() : undefined
+        const next = res.ok ? await res.json() : null
         if (!request.signal.aborted) setCounts(next)
       } catch {
-        if (!request.signal.aborted) setCounts(undefined)
+        if (!request.signal.aborted) setCounts(null)
       }
     }
     void load()
@@ -32,6 +35,7 @@ export default function KazokuBanner() {
   return <a className="kazoku-link" href="/kazoku/">
     <strong>Kazoku</strong>
     <span>{t("Family calendar, tasks & notices", "Calendario familiar, tareas y avisos")}</span>
+    {counts === undefined && <span className="kazoku-badges" aria-hidden="true"><span /><span /><span /></span>}
     {counts && <span className="kazoku-badges">
       <span><i aria-hidden="true">📌</i> {counts.notices} <em>{counts.notices === 1 ? t("notice", "aviso") : t("notices", "avisos")}</em></span>
       <span><i aria-hidden="true">✓</i> {counts.tasks} <em>{counts.tasks === 1 ? t("task", "tarea") : t("tasks", "tareas")}</em></span>

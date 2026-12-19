@@ -2,24 +2,13 @@ import AppKit
 import EventKit
 
 // Read one selected calendar in the logged-in Mac user's session. No network or calendar writes.
-struct Entry: Codable {
-    let title: String
-    let start: Int64
-    let end: Int64
-    let allDay: Bool
-}
-struct Snapshot: Codable {
-    let timestamp: Int64
-    let events: [Entry]
-}
-
 @MainActor
 final class CalendarAgent: NSObject, NSApplicationDelegate {
     private let store = EKEventStore()
     private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let defaults = UserDefaults.standard
-    private let file = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Application Support/AnteikuNET/kazoku/calendar.json")
+    private let snapshot = SnapshotFile(url: FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/AnteikuNET/kazoku/calendar.json"))
     private var choice: String? { defaults.string(forKey: "calendar") }
     private var authorized: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
     private var timer: Timer?
@@ -87,19 +76,34 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: t("Cancel", "Cancelar"))
         if alert.runModal() == .alertFirstButtonReturn && picker.indexOfSelectedItem > 0 {
             defaults.set(calendars[picker.indexOfSelectedItem - 1].calendarIdentifier, forKey: "calendar")
-            clear()
             update()
         }
     }
 
-    private func clear() { try? FileManager.default.removeItem(at: file) }
+    private func clear(warn: Bool = false) {
+        do {
+            try snapshot.clear()
+        } catch {
+            note = t("Could not remove calendar copy · visible for up to 5 min",
+                     "No se pudo borrar la copia · visible hasta 5 min")
+            if warn {
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = t("Could not remove the local calendar copy", "No se pudo borrar la copia local del calendario")
+                alert.informativeText = t("Signed-in family may still see events for up to five minutes. Try Stop sharing again.",
+                    "La familia podría seguir viendo los eventos hasta cinco minutos. Vuelve a elegir Dejar de compartir.")
+                alert.runModal()
+            }
+        }
+    }
     @objc private func stop() {
         defaults.removeObject(forKey: "calendar")
-        clear()
-        update()
+        note = t("Sharing off · choose a calendar", "Sin compartir · elige un calendario")
+        clear(warn: true)
+        menu()
     }
     @objc private func quit() { NSApp.terminate(nil) }
-    func applicationWillTerminate(_ notification: Notification) { clear() }
+    func applicationWillTerminate(_ notification: Notification) { clear(warn: true) }
 
     @objc private func update() {
         defer { menu() }
@@ -112,22 +116,15 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
         guard let end = Calendar.current.date(byAdding: .day, value: 90, to: now) else { return }
         let predicate = store.predicateForEvents(withStart: now, end: end, calendars: [calendar])
         let entries = store.events(matching: predicate).compactMap { event -> Entry? in
-            guard event.status != .canceled, let start = event.startDate, let finish = event.endDate,
-                  finish > now else { return nil }
-            return Entry(title: String((event.title ?? "").prefix(240)), start: Int64(start.timeIntervalSince1970 * 1000),
-                         end: Int64(finish.timeIntervalSince1970 * 1000), allDay: event.isAllDay)
+            Entry(title: event.title, start: event.startDate, end: event.endDate, allDay: event.isAllDay,
+                  cancelled: event.status == .canceled, now: now, until: end)
         }
         do {
-            let data = try JSONEncoder().encode(Snapshot(timestamp: Int64(now.timeIntervalSince1970 * 1000), events: entries))
-            guard data.count <= 2_000_000 && entries.count <= 5000 else { throw CocoaError(.fileWriteOutOfSpace) }
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
-                                                    attributes: [.posixPermissions: 0o700])
-            try data.write(to: file, options: .atomic)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            try snapshot.write(entries, now: now)
             note = t("Synced", "Sincronizado") + " · " + now.formatted(date: .omitted, time: .shortened)
         } catch {
-            clear()
             note = t("Sync failed", "Error de sincronización")
+            clear()
         }
     }
 }

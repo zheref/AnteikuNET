@@ -24,7 +24,7 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http"
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path"
 import { allowedHost, createApi } from "./api.mts"
 import type { ApiHandler } from "./api.mts"
-import { CREDENTIALS_FILE, Credentials } from "./auth.mts"
+import { CREDENTIALS_FILE, Credentials, LoginLimiter } from "./auth.mts"
 import { createKazoku, homeConnection, homeRequest, STUDIO } from "./kazoku.mts"
 import { createController } from "./control.mts"
 
@@ -416,15 +416,18 @@ export async function runServe(
     throw new Error("https.json address does not match the TLS certificate")
   }
   const hasLanName = Boolean(leaf?.checkHost(LAN_NAME, { subject: "never", wildcards: false }))
+  // Both owner sign-in routes check the same credential. Share only their per-peer attempt limit.
+  const ownerLimiter = new LoginLimiter()
   const control = createApi({
     credentials,
+    limiter: ownerLimiter,
     controller: createController({ uid, home: deps.home ?? homedir() }),
     hostAllowed: host => allowedHost(host) || (hasLanName && matchesLanName(host, 443)),
     log,
   })
   // Only the installed, certificate-verified Studio job can open household storage.
   const home = lan?.ip === STUDIO && (options.host === "0.0.0.0" || options.host === STUDIO)
-  const kazoku = home ? createKazoku(dirname(root), hasLanName, credentials) : null
+  const kazoku = home ? createKazoku(dirname(root), hasLanName, credentials, ownerLimiter) : null
   const api: ApiHandler = (req, res, path) => kazoku && path.startsWith("/api/kazoku")
     ? kazoku.handle(req, res, path) : control(req, res, path)
   const handle = createHandler({ root, log, api })

@@ -149,18 +149,36 @@ test("the owner can add a member through the locked panel and close the isolated
     enter("Confirm password", "different")
     click("Save account")
     expect(screen.getByRole("alert")).toHaveTextContent("Passwords do not match")
+    const confirm = screen.getByLabelText("Confirm password")
+    expect(confirm).toHaveAttribute("aria-invalid", "true")
+    expect(confirm).toHaveAccessibleDescription("Passwords do not match.")
     expect(mock).toHaveBeenCalledTimes(1)
     enter("Confirm password", "fixture-only!")
+    expect(confirm).not.toHaveAttribute("aria-invalid")
+    const name = screen.getByLabelText(/^Member name/)
+    const password = screen.getByLabelText(/^New password/)
+    for (const [status, field, input, explanation] of [
+      [409, "name", name, /name is taken/],
+      [422, "name", name, /different member name/],
+      [422, "password", password, /stronger password/],
+    ] as const) {
+      reply({ field }, status)
+      click("Save account")
+      await screen.findByText(explanation)
+      expect(input).toHaveAttribute("aria-invalid", "true")
+      expect(input).toHaveAccessibleDescription(explanation)
+      expect(changed).not.toHaveBeenCalled()
+    }
     reply({ ...admin, accounts: [{ name: "Sam", active: true }] })
     click("Save account")
     await screen.findByText("Sam")
     expect(changed).toHaveBeenCalledTimes(1)
-    expect(mock.mock.calls[1][0]).toBe("/api/kazoku/admin")
-    expect(mock.mock.calls[1][1].headers["X-CSRF-Token"]).toBe(admin.csrf)
-    expect(JSON.parse(mock.mock.calls[1][1].body)).toMatchObject({ action: "create", name: "Sam" })
+    expect(mock.mock.calls[4][0]).toBe("/api/kazoku/admin")
+    expect(mock.mock.calls[4][1].headers["X-CSRF-Token"]).toBe(admin.csrf)
+    expect(JSON.parse(mock.mock.calls[4][1].body)).toMatchObject({ action: "create", name: "Sam" })
     reply({}, 204)
     click("Lock & close")
-    expect(JSON.parse(mock.mock.calls[2][1].body)).toEqual({ action: "logout" })
+    expect(JSON.parse(mock.mock.calls[5][1].body)).toEqual({ action: "logout" })
     click("Admin")
     expect(screen.queryByText("Sam")).toBeNull()
     expect(screen.getByLabelText("Owner password")).toHaveValue("")
@@ -204,4 +222,19 @@ test("a long calendar starts with five entries and expands on demand", async () 
   expect(screen.getByText("Meeting 5")).toBeVisible()
   click("Show fewer events")
   expect(screen.queryByText("Meeting 5")).toBeNull()
+})
+
+test("events that finished today leave room for the next appointment in Studio time", async () => {
+  const morning = Array.from({ length: 5 }, (_, index) => ({
+    kind: "event", id: String(index), title: "Morning " + index,
+    start: "2031-01-01T10:00", end: "2031-01-01T12:00", owner: "Sam", audience: "family",
+  }))
+  const next = { ...morning[0], id: "5", title: "Lunch", start: "2031-01-01T13:00", end: "2031-01-01T14:00" }
+  reply({ ...member, now: "2031-01-01T12:00", items: [...morning, next] })
+  render(<Kazoku />)
+  expect(await screen.findByText("Lunch")).toBeVisible()
+  expect(screen.queryByText("Morning 0")).toBeNull()
+  expect(screen.queryByText(/Show all events/)).toBeNull()
+  click("Show history")
+  expect(screen.getByText("Morning 0")).toBeVisible()
 })

@@ -29,6 +29,9 @@ test("the banner reads only aggregate counts without sending a session cookie", 
   globalThis.fetch = request
   try {
     render(<KazokuBanner />)
+    const loading = screen.getByRole("link").querySelector(".kazoku-badges")
+    expect(loading).toHaveAttribute("aria-hidden", "true")
+    expect(loading?.textContent).toBe("")
     await screen.findByText("notices")
     expect(screen.getByRole("link")).toHaveAccessibleName(/2 notices 1 task 0 events/)
     expect(request).toHaveBeenCalledTimes(1)

@@ -4,9 +4,10 @@ import type { IncomingMessage, ServerResponse } from "node:http"
 import { join } from "node:path"
 import { Readable } from "node:stream"
 import { TLSSocket } from "node:tls"
-import { Credentials, writeCredentials } from "../../../ops/intranet/auth.mts"
+import { createApi, type ApiHandler } from "../../../ops/intranet/api.mts"
+import { Credentials, LoginLimiter, writeCredentials } from "../../../ops/intranet/auth.mts"
 import { readMirror } from "../../../ops/intranet/mirror.mts"
-import { Household, InvalidChange } from "../../../ops/intranet/household.mts"
+import { Household, InvalidChange, wallTime } from "../../../ops/intranet/household.mts"
 import { createKazoku, homeConnection, homeRequest, STUDIO } from "../../../ops/intranet/kazoku.mts"
 import { main } from "../../../ops/intranet/cli.mts"
 import { removeDir, tempDir } from "./helpers"
@@ -152,7 +153,7 @@ test("separate secure sessions, no-store, CSRF, logout, rotation and login throt
   }
 })
 
-function client(api: ReturnType<typeof createKazoku>, path = "/api/kazoku") {
+function client(api: { handle: ApiHandler }, path = "/api/kazoku") {
   return async (body?: object, headers = {}) => {
     const res = { setHeader: jest.fn(), writeHead: jest.fn(), end: jest.fn() }
     await api.handle(request(body, headers), res as unknown as ServerResponse, path)
@@ -161,6 +162,36 @@ function client(api: ReturnType<typeof createKazoku>, path = "/api/kazoku") {
     return { status, cookie: res.setHeader.mock.calls[0]?.[1], board: JSON.parse(res.end.mock.calls[0][0] || "null") }
   }
 }
+
+test("a board carries the Studio clock and date from the same local minute", async () => {
+  const api = createKazoku(base, false)
+  try {
+    const before = wallTime(new Date())
+    const { board } = await client(api)()
+    expect([before, wallTime(new Date())]).toContain(board.now)
+    expect(board.now).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
+    expect(board.today).toBe(board.now.slice(0, 10))
+  } finally { api.close() }
+})
+
+test("owner sign-in limits combine panel and service attempts independently of family logins", async () => {
+  const file = join(base, "credentials.json")
+  await writeCredentials(file, "Studio", password)
+  const credentials = new Credentials(file)
+  const limiter = new LoginLimiter({ max: 2 })
+  const api = createKazoku(base, false, credentials, limiter)
+  const admin = client(api, "/api/kazoku/admin")
+  const controller = { ids: [], snapshot: jest.fn(), act: jest.fn() }
+  const control = client({ handle: createApi({ credentials, limiter, controller }) }, "/api/session")
+  const bad = { action: "login", user: "Studio", password: "wrong" }
+  try {
+    expect((await control(bad)).status).toBe(401)
+    expect((await admin(bad)).status).toBe(401)
+    expect((await client(api)({ action: "login", user: "Luz", password })).status).toBe(200)
+    expect((await admin({ ...bad, password })).status).toBe(429)
+    expect((await control({ ...bad, password })).status).toBe(429)
+  } finally { api.close() }
+})
 
 test("only a distinct owner session can create, reset, disable and restore a member", async () => {
   const file = join(base, "credentials.json")
@@ -182,7 +213,13 @@ test("only a distinct owner session can create, reset, disable and restore a mem
     expect((await family(undefined, headers)).board.user).toBe("")
     expect((await admin(create, { cookie: signed.cookie })).status).toBe(403)
     expect((await admin(create, { ...headers, origin: "https://other.test" })).status).toBe(403)
-    expect((await admin({ ...create, password: "short" }, headers)).status).toBe(422)
+    for (const action of ["create", "reset", "restore"]) {
+      for (const [field, value] of [["name", "bad name"], ["password", "short"]]) {
+        const response = await admin({ ...create, action, [field]: value }, headers)
+        expect(response.status).toBe(422)
+        expect(response.board).toEqual({ field })
+      }
+    }
     expect((await admin(create, headers)).status).toBe(200)
     expect((await admin(create, headers)).status).toBe(409)
     const sam = await family({ action: "login", user: "Sam", password })

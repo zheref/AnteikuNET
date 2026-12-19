@@ -166,6 +166,7 @@
 .k-admin p:empty { display: none; }
 .k-admin .k-form { gap: 1rem; }
 .k-admin .k-form p, .k-admin .k-form h3 { margin: 0; }
+.k-admin .k-form [role="alert"] { padding: .5rem .75rem; margin: .5rem 0 0; border-radius: .75rem; }
 .k-admin small { font-size: 1rem; color: var(--text-secondary); }
 .k-admin ul { margin: 1rem 0; }
 @media (max-width: 480px) {

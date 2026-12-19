@@ -29,6 +29,7 @@ export interface Board {
   items: Item[]
   zone: string
   synced?: string
+  now: string
   today: string
 }
 type Input = Record<string, unknown>
@@ -110,8 +111,12 @@ export class Household {
 
   // The CLI upserts. Web actions are conditional so a stale form cannot overwrite another account.
   async setMember(name: string, password: string | null, action: "create" | "reset" | "restore" | "cli" = "cli") {
-    const issue = userProblem(name) ?? (password === null ? null : passwordProblem(password, name))
-    if (issue) throw new CredentialError(issue)
+    const nameIssue = userProblem(name)
+    const issue = nameIssue ?? (password === null ? null : passwordProblem(password, name))
+    if (issue) {
+      if (action !== "cli") throw new InvalidChange(nameIssue ? "name" : "password")
+      throw new CredentialError(issue)
+    }
     if (password === null) {
       const result = this.db.prepare("UPDATE members SET credential=NULL WHERE name=?").run(name)
       if (!result.changes) throw new CredentialError("Unknown household member")

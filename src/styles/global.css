@@ -1922,6 +1922,7 @@ body {
   color: var(--status-checking-text);
   font-weight: 600;
 }
+.kazoku-badges[aria-hidden] span { min-height: calc(1lh + .75rem); min-width: 6rem; }
 .kazoku-badges span:nth-child(2) { background: var(--status-up-fill); color: var(--status-up-text); }
 .kazoku-badges i, .kazoku-badges em { font-style: normal; }
 .kazoku-link strong { font: 600 1.5rem Georgia, serif; }
@@ -1936,6 +1937,7 @@ body {
 @media (max-width: 540px) {
   .kazoku-badges { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: .375rem; }
   .kazoku-badges span { padding: .5rem .125rem; text-align: center; border-radius: .875rem; overflow-wrap: anywhere; }
+  .kazoku-badges[aria-hidden] span { min-height: calc(2lh + 1rem); min-width: 0; }
   .kazoku-badges em { display: block; font-weight: 500; }
   .kazoku-link { padding: 1rem; display: grid; grid-template-columns: 1fr auto; gap: .25rem; }
   .kazoku-link .kazoku-arrow { grid-column: 2; grid-row: 1 / 3; }

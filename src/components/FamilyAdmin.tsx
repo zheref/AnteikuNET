@@ -3,6 +3,7 @@ import type { Account } from "../../ops/intranet/household.mts"
 import { useLanguage } from "./Language"
 
 type Admin = { csrf: string; accounts: Account[]; expires: number }
+type Field = "name" | "password" | "confirm"
 type Action = "create" | "restore" | "reset"
 
 export default function FamilyAdmin({ changed }: { changed: () => void }) {
@@ -14,6 +15,10 @@ export default function FamilyAdmin({ changed }: { changed: () => void }) {
   const [edit, setEdit] = React.useState<{ action: Action; name: string }>()
   const [message, setMessage] = React.useState("")
   const [error, setError] = React.useState("")
+  const [issue, setIssue] = React.useState<{ field: Field; text: string }>()
+  const errorId = React.useId()
+  const mark = (field: Field) => issue?.field === field ? { "aria-invalid": true, "aria-describedby": errorId } : {}
+  const hint = (field: Field) => issue?.field === field && <p role="alert" id={errorId}>{issue.text}</p>
   const close = () => {
     // The owner token is only usable together with the in-memory CSRF value.
     if (admin) void fetch("/api/kazoku/admin", {
@@ -39,6 +44,7 @@ export default function FamilyAdmin({ changed }: { changed: () => void }) {
   const send = async (body: Record<string, unknown>) => {
     setPending(true)
     setError("")
+    setIssue(undefined)
     setMessage("")
     const controller = new AbortController()
     const timeout = window.setTimeout(() => controller.abort(), 15000)
@@ -47,6 +53,22 @@ export default function FamilyAdmin({ changed }: { changed: () => void }) {
         method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": admin?.csrf ?? "" },
         body: JSON.stringify(body), cache: "no-store", signal: controller.signal,
       })
+      if (res.status === 409 && edit?.action === "create") {
+        setIssue({ field: "name", text: t("That name is taken. Choose another.", "Ese nombre ya existe. Elige otro.") })
+        return
+      }
+      if (res.status === 422 && edit) {
+        const { field } = await res.json()
+        if (field === "name" && edit.action === "create") {
+          setIssue({ field, text: t("Choose a different member name.", "Elige otro nombre de miembro.") })
+          return
+        }
+        if (field === "password") {
+          setIssue({ field, text: t("Choose a stronger password without the member name.",
+            "Elige una contraseña más segura sin el nombre del miembro.") })
+          return
+        }
+      }
       if (!res.ok) throw res.status
       setAdmin(await res.json())
       setEdit(undefined)
@@ -72,6 +94,7 @@ export default function FamilyAdmin({ changed }: { changed: () => void }) {
   const begin = (action: Action, name = "") => {
     setEdit({ action, name })
     setError("")
+    setIssue(undefined)
     setMessage("")
   }
   const create = t("Add member", "Añadir miembro")
@@ -98,26 +121,41 @@ export default function FamilyAdmin({ changed }: { changed: () => void }) {
           <label>{t("Owner", "Propietario")}<input required name="user" autoCapitalize="none" autoComplete="username" /></label>
           <label>{t("Owner password", "Contraseña del propietario")}<input required name="password" type="password" autoComplete="current-password" /></label>
           <button className="k-primary">{t("Unlock", "Desbloquear")}</button>
-        </form> : edit ? <form className="k-form" onSubmit={e => {
+        </form> : edit ? <form className="k-form" onChange={e => {
+          const name = (e.target as HTMLInputElement).name
+          if (issue?.field === name || (issue?.field === "confirm" && name === "password")) setIssue(undefined)
+        }} onSubmit={e => {
           e.preventDefault()
           const data = new FormData(e.currentTarget)
           if (data.get("password") !== data.get("confirm")) {
-            setError(t("Passwords do not match.", "Las contraseñas no coinciden."))
+            setError("")
+            setIssue({ field: "confirm", text: t("Passwords do not match.", "Las contraseñas no coinciden.") })
             return
           }
           void send({ ...edit, name: edit.name || data.get("name"), password: data.get("password") })
         }}>
           <h3>{edit.action === "create" ? create : (edit.action === "reset" ? reset : restore) + " · " + edit.name}</h3>
-          {edit.action === "create" ? <label>{t("Member name", "Nombre del miembro")}
-            <input required name="name" maxLength={64} pattern="[a-zA-Z0-9._@\-]+" autoCapitalize="none" autoComplete="off" />
-            <small>{t("Letters A–Z, numbers, dot, dash, @ or underscore.", "Letras A–Z, números, punto, guion, @ o guion bajo.")}</small>
-          </label> : <p>{t("Only for the original member. This gives access to their saved entries and signs out old sessions.",
+          {edit.action === "create" ? <div>
+            <label>{t("Member name", "Nombre del miembro")}
+              <input {...mark("name")} required name="name" maxLength={64} pattern="[a-zA-Z0-9._@\-]+" autoCapitalize="none" autoComplete="off" />
+              <small>{t("Letters A–Z, numbers, dot, dash, @ or underscore.", "Letras A–Z, números, punto, guion, @ o guion bajo.")}</small>
+            </label>
+            {hint("name")}
+          </div> : <p>{t("Only for the original member. This gives access to their saved entries and signs out old sessions.",
             "Solo para el miembro original. Da acceso a sus datos guardados y cierra las sesiones anteriores.")}</p>}
-          <label>{t("New password", "Nueva contraseña")}
-            <input required type="password" name="password" minLength={12} maxLength={1024} autoComplete="new-password" />
-            <small>{t("At least 12 characters, without the member name.", "Al menos 12 caracteres, sin el nombre del miembro.")}</small>
-          </label>
-          <label>{t("Confirm password", "Confirmar contraseña")}<input required type="password" name="confirm" autoComplete="new-password" /></label>
+          <div>
+            <label>{t("New password", "Nueva contraseña")}
+              <input {...mark("password")} required type="password" name="password" minLength={12} maxLength={1024} autoComplete="new-password" />
+              <small>{t("At least 12 characters, without the member name.", "Al menos 12 caracteres, sin el nombre del miembro.")}</small>
+            </label>
+            {hint("password")}
+          </div>
+          <div>
+            <label>{t("Confirm password", "Confirmar contraseña")}
+              <input {...mark("confirm")} required type="password" name="confirm" autoComplete="new-password" />
+            </label>
+            {hint("confirm")}
+          </div>
           <div className="k-row">
             <button className="k-primary">{t("Save account", "Guardar cuenta")}</button>
             <button type="button" onClick={() => { setEdit(undefined); setError("") }}>{t("Cancel", "Cancelar")}</button>

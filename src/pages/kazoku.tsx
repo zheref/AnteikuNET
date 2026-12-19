@@ -95,7 +95,7 @@ function Section({ kind, board, submit }: { kind: Kind; board: Board; submit: Su
   const empty = event ? t("No upcoming events.", "No hay próximos eventos.") : task
     ? t("No tasks due.", "No hay tareas pendientes.") : t("No notices right now.", "No hay avisos por ahora.")
   const items = board.items.filter(i => i.kind === kind)
-  const past = (i: Item) => event ? i.end.slice(0, 10) < today : !!i.done
+  const past = (i: Item) => event ? i.end <= (board.now ?? today) : !!i.done
   const filtered = items.filter(i => history || !past(i))
   const preview = event && !history && filtered.length > 5
   const visible = preview && !expanded ? filtered.slice(0, 5) : filtered
@@ -156,12 +156,14 @@ function Section({ kind, board, submit }: { kind: Kind; board: Board; submit: Su
           </div>
         </li>
       })}</ul>
-      {preview && <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-        {expanded ? t("Show fewer events", "Ver menos eventos") : t("Show all events", "Ver todos los eventos") + " · " + filtered.length}
-      </button>}
-      {items.some(past) && <button aria-pressed={history} onClick={() => setHistory(!history)}>
-        {history ? t("Hide history", "Ocultar historial") : t("Show history", "Ver historial")}
-      </button>}
+      <div className="k-row">
+        {preview && <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? t("Show fewer events", "Ver menos eventos") : t("Show all events", "Ver todos los eventos") + " · " + filtered.length}
+        </button>}
+        {items.some(past) && <button aria-pressed={history} onClick={() => setHistory(!history)}>
+          {history ? t("Hide history", "Ocultar historial") : t("Show history", "Ver historial")}
+        </button>}
+      </div>
     </section>
   )
 }

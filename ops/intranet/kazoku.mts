@@ -33,10 +33,9 @@ export function homeRequest(req: IncomingMessage, allowName: boolean) {
     !Object.keys(req.headers).some(key => key === "forwarded" || key === "x-real-ip" || key.startsWith("x-forwarded-"))
 }
 
-export function createKazoku(base: string, allowName: boolean, owner?: Credentials) {
+export function createKazoku(base: string, allowName: boolean, owner?: Credentials, ownerLimiter = new LoginLimiter()) {
   const admins = new Sessions({ ttlMs: 10 * 60_000, max: 4 })
   const versions = new WeakMap<Session, string>()
-  const attempts = new LoginLimiter()
   let adminBusy = false
 
   const manage: ApiHandler = async (req, res) => {
@@ -52,12 +51,12 @@ export function createKazoku(base: string, allowName: boolean, owner?: Credentia
     try {
       if (body.action === "login") {
         const peer = req.socket.remoteAddress!
-        if (attempts.retryAfter(peer)) throw new HttpError(429, "Try later")
-        attempts.fail(peer)
+        if (ownerLimiter.retryAfter(peer)) throw new HttpError(429, "Try later")
+        ownerLimiter.fail(peer)
         if (!await owner.verify(body.user, body.password) || await owner.version() !== version) {
           throw new HttpError(401, "Owner required")
         }
-        attempts.succeed(peer)
+        ownerLimiter.succeed(peer)
         admins.delete(previous)
         const created = admins.create()
         session = created.session
@@ -73,9 +72,10 @@ export function createKazoku(base: string, allowName: boolean, owner?: Credentia
           return send(res, 204, null)
         }
         const { action, name, password } = body
-        if (typeof name !== "string") throw new HttpError(400, "Name required")
+        if (typeof name !== "string") throw new InvalidChange("name")
         if (action === "disable") await db.setMember(name, null)
-        else if ((action === "create" || action === "reset" || action === "restore") && typeof password === "string") {
+        else if (action === "create" || action === "reset" || action === "restore") {
+          if (typeof password !== "string") throw new InvalidChange("password")
           await db.setMember(name, password, action)
         } else throw new HttpError(400, "Invalid action")
       }
@@ -149,7 +149,7 @@ export function createKazoku(base: string, allowName: boolean, owner?: Credentia
       const now = wallTime(new Date())
       const board: Board = {
         user, csrf: user ? current!.csrf : "", members: user ? db.members() : [],
-        items: db.items(user, now), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, today: now.slice(0, 10),
+        items: db.items(user, now), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, now, today: now.slice(0, 10),
       }
       const mirror = user && readMirror(base)
       if (mirror) {
