@@ -46,7 +46,7 @@ export const httpProbe: Probe = (url) =>
   })
 
 /** The files launchd runs, copied out of the checkout so no worktree is load-bearing. */
-export const RUNTIME_FILES = ["server.mts", "serve.mts", "api.mts", "auth.mts", "control.mts"] as const
+export const RUNTIME_FILES = ["server.mts", "serve.mts", "api.mts", "auth.mts", "control.mts", "household.mts", "kazoku.mts"] as const
 
 export interface ServiceContext {
   layout: Layout

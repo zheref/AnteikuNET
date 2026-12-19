@@ -1,0 +1,71 @@
+.kazoku {
+  width: min(72rem, 100% - 2rem - 2 * var(--side-inset));
+  margin: 1.5rem auto;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.kazoku fieldset, .kazoku ul {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  list-style: none;
+}
+.k-account, .k-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .625rem;
+  align-items: center;
+}
+.k-account, .k-panel > .k-row { justify-content: space-between; }
+.k-account { margin-bottom: 1.5rem; color: var(--page-text); }
+.k-account form { align-items: end; }
+.k-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.k-panel {
+  background: var(--glass-fill-opaque);
+  border: 1px solid var(--glass-rim);
+  border-radius: var(--radius-card);
+  padding: 1.25rem;
+  box-shadow: 0 8px 24px rgb(var(--shadow-color) / 0.06);
+}
+.k-panel h2 { margin: 0; font: 500 1.75rem Georgia, serif; }
+.k-panel h3 { margin: 0; }
+.k-panel p, .k-panel li { color: var(--text-secondary); }
+.k-panel li, .k-form {
+  display: grid;
+  gap: .5rem;
+  padding-block: 1rem;
+  border-top: 1px solid var(--glass-rim);
+}
+.k-panel ul, .k-form { margin-top: 1rem; }
+.k-panel strong { color: var(--text); font-size: 1.125rem; white-space: pre-wrap; }
+.k-done { text-decoration: line-through; }
+.k-date { color: var(--focus); font-weight: 600; }
+.kazoku label { display: grid; gap: .25rem; min-width: 0; flex: 1 1 10rem; }
+.kazoku input, .kazoku select, .kazoku button {
+  background: var(--glass-fill-opaque);
+  color: var(--text);
+  font: inherit;
+  border: 1px solid var(--text-secondary);
+  padding: .5rem .75rem;
+  border-radius: .75rem;
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+}
+.kazoku button { cursor: pointer; font-weight: 600; border-radius: var(--radius-pill); }
+.kazoku input { user-select: text; -webkit-user-select: text; width: 100%; }
+.kazoku button:hover, .kazoku .k-primary { background: var(--text); color: var(--glass-fill-opaque); }
+.kazoku :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.kazoku [role="alert"] {
+  padding: 1rem;
+  margin-bottom: 1rem;
+  color: var(--status-down-text);
+  background: var(--status-down-fill);
+  border-radius: 1rem;
+}

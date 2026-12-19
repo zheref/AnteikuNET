@@ -32,7 +32,7 @@ so there is no archive identity to verify beforehand. Check the release commit w
 `node_modules`), copies its `public/` into a new release and switches the site to it. It never
 restarts the server and never needs a reinstall. Re-running `install` is safe (AC-5): it replaces
 the one job under the label `com.anteikunet.intranet` and refreshes the server code. Run `install`
-again after a change to any server module (`server.mts`, `serve.mts`, `api.mts`, `auth.mts`, `control.mts`), or after the Node install that launchd runs
+again after a change to any server module (`server.mts`, `serve.mts`, `api.mts`, `auth.mts`, `control.mts`, `household.mts`, `kazoku.mts`), or after the Node install that launchd runs
 moves (for example, an nvm upgrade), because the plist records `process.execPath` at install time.
 
 ## Installing the dashboard as an app
@@ -200,3 +200,54 @@ already cover, so this change edits only the top of `tsconfig.json` (`files` and
 `allowImportingTsExtensions`) and stays clear of the lines ANT#1 changes. `.mts` files use
 `jest-preprocess-mts.cjs`, which leaves coverage instrumentation to Jest because babel-jest skips
 that extension.
+
+## Kazoku · home network only
+
+Open **Kazoku** from the LAN dashboard or go to `https://192.168.1.81/kazoku/`.
+The installed Studio job with a valid `https.json` for that address binds HTTPS
+to the Studio IP. Its port 80 redirect still answers the local status probe.
+Other installations, development servers and HTTP previews cannot load household data.
+
+### Set up on the Studio
+
+1. Reserve the Studio address on the home router. Keep guest Wi-Fi and IoT on
+   separate, isolated subnets. Block WAN and guest access to the Studio at the router,
+   including IPv6. Disable port forwarding, UPnP port mappings, reverse proxies
+   and tunnels to the service. Keep the existing trusted LAN certificate.
+2. Build and deploy the site with `pnpm intranet deploy .`. Refresh the runtime
+   with `pnpm intranet install --scope daemon` and run the printed owner commands.
+   Both parts are required. Static rollback alone does not roll back the API.
+3. As the Mac account running the job, run `pnpm intranet set-member --user Luz`
+   once per person, substituting a unique name. Enter a separate password of
+   at least 12 characters at the hidden prompts. No accounts ship by default.
+   Use the same command for password resets. Use
+   `pnpm intranet disable-member --user Luz` to revoke access. Both invalidate
+   prior sessions on the next request. Names are case-sensitive permanent identities.
+   Never recycle a name for someone else. Restoring it restores its private entries.
+4. Verify a trusted phone can sign in over HTTPS. Check that guest Wi-Fi and
+   cellular with Wi-Fi off cannot reach the site. Verify a signed-out browser
+   shows only entries explicitly shared with the home network.
+
+The HTTPS server accepts direct IPv4 peers on 192.168.1.0/24 only, excluding the
+network, .1 gateway and broadcast addresses. It requires the exact Studio host
+or certificate-backed anteiku.home. Forwarding headers are rejected. Devices
+sharing this subnet cannot be distinguished by Wi-Fi name. Verify router isolation
+before posting LAN-visible information. A visitor needs no account to see these posts.
+
+### Household behavior
+
+- Events default to private. Busy time shows signed-in family the member and interval.
+  Family events include titles. Only the home network setting includes visitors.
+- Notices default to family, with optional automatic expiry. Tasks are family-only.
+  Claim an open task or assign one when creating it. An assignee or the author can
+  complete it. Repeating tasks advance one day or week from the previous due date.
+  Only the creator may edit or remove an entry. All times follow the Studio clock.
+- The board refreshes every 30 seconds while visible. Sign out on shared devices.
+  Sessions expire after 12 hours or a restart. Profiles are managed exclusively
+  by the local Mac operator. A household login grants no service control privileges.
+- Data and salted password hashes live in
+  `~/Library/Application Support/AnteikuNET/kazoku/family.sqlite` (0600 inside 0700).
+  Keep the directory outside releases, Git, sync folders and the web root.
+  The Mac operator can read the database. Privacy settings govern the API.
+  No external calendar or cloud service is contacted by Kazoku. Back up the
+  database locally with SQLite backup before removal. **Uninstall --purge deletes it.**

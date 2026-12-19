@@ -131,6 +131,13 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
       <noscript>
         <p className="footnote">{t("Live status needs JavaScript.", "Activa JavaScript para ver el estado en vivo.")}</p>
       </noscript>
+      {!wan && !term && (
+        <a className="kazoku-link" href="/kazoku/">
+          <strong>Kazoku</strong>
+          <span>{t("Family calendar, tasks & notices", "Calendario familiar, tareas y avisos")}</span>
+          <span aria-hidden="true">→</span>
+        </a>
+      )}
       <HostBanner />
       {unsupported ? panel : null}
       <ServiceToolbar

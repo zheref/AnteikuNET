@@ -1894,3 +1894,25 @@ body {
     border: 2px solid ButtonText;
   }
 }
+
+.kazoku-link {
+  width: min(72rem, 100% - 2rem - 2 * var(--side-inset));
+  margin: 1.5rem auto;
+  padding: 1rem 1.5rem;
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  color: var(--text);
+  background: var(--glass-fill-opaque);
+  border: 1px solid var(--glass-rim);
+  border-radius: var(--radius-card);
+  text-decoration: none;
+}
+.kazoku-link strong { font: 600 1.5rem Georgia, serif; }
+.kazoku-link span:last-child { margin-left: auto; font-size: 1.5rem; }
+.kazoku-link:hover, .kazoku-link:focus-visible { outline: 2px solid var(--focus); }
+.kazoku-back { color: var(--cream); display: inline-block; padding: .75rem; }
+@media (max-width: 480px) {
+  .kazoku-link { display: grid; grid-template-columns: 1fr auto; gap: .25rem; }
+  .kazoku-link span:last-child { grid-column: 2; grid-row: 1 / 3; }
+}

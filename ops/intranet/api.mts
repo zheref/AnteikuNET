@@ -71,7 +71,7 @@ export interface ApiOptions {
 
 export type ApiHandler = (req: IncomingMessage, res: ServerResponse, pathname: string) => Promise<void>
 
-class HttpError extends Error {
+export class HttpError extends Error {
   readonly status: number
   readonly headers: Record<string, string>
 
@@ -82,7 +82,7 @@ class HttpError extends Error {
   }
 }
 
-function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+export function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
   const text = body === null ? "" : JSON.stringify(body)
   res.writeHead(status, {
     ...(body === null ? {} : { "Content-Type": "application/json; charset=utf-8" }),
@@ -144,7 +144,7 @@ export function sameOrigin(req: IncomingMessage): boolean {
   }
 }
 
-function readJson(req: IncomingMessage, timeoutMs: number = BODY_TIMEOUT_MS): Promise<Record<string, unknown>> {
+export function readJson(req: IncomingMessage, timeoutMs: number = BODY_TIMEOUT_MS): Promise<Record<string, unknown>> {
   const type = String(req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase()
   if (type !== "application/json") return Promise.reject(new HttpError(415, "Send JSON."))
   return new Promise((resolveBody, rejectBody) => {

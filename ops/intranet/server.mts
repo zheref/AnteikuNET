@@ -25,6 +25,7 @@ import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node
 import { allowedHost, createApi } from "./api.mts"
 import type { ApiHandler } from "./api.mts"
 import { CREDENTIALS_FILE, Credentials } from "./auth.mts"
+import { createKazoku, homeRequest, STUDIO } from "./kazoku.mts"
 import { createController } from "./control.mts"
 
 export const CONTENT_TYPES: Record<string, string> = {
@@ -405,17 +406,29 @@ export async function runServe(
     throw new Error("https.json address does not match the TLS certificate")
   }
   const hasLanName = Boolean(leaf?.checkHost(LAN_NAME, { subject: "never", wildcards: false }))
-  const api = createApi({
+  const control = createApi({
     credentials,
     controller: createController({ uid, home: deps.home ?? homedir() }),
     hostAllowed: host => allowedHost(host) || (hasLanName && matchesLanName(host, 443)),
     log,
   })
+  // Only the installed, certificate-verified Studio job can open household storage.
+  const home = lan?.ip === STUDIO && (options.host === "0.0.0.0" || options.host === STUDIO)
+  const kazoku = home ? createKazoku(dirname(root), hasLanName) : null
+  const api: ApiHandler = (req, res, path) => kazoku && path.startsWith("/api/kazoku")
+    ? kazoku.handle(req, res, path) : control(req, res, path)
+  const handle = createHandler({ root, log, api })
   const server = certificate && key
-    ? createSecureServer({ cert: certificate, key: await readFile(key) }, createHandler({ root, log, api }))
+    ? createSecureServer({ cert: certificate, key: await readFile(key) }, (req, res) => {
+        if (home && !homeRequest(req, hasLanName)) return plain(res, 403, "Home network only")
+        res.setHeader("Content-Security-Policy", "frame-ancestors 'none'")
+        void handle(req, res)
+      })
     : createStaticServer({ root, log, api })
-  await listen(server, options.host, port)
-  log(`serving ${root} on ${cert ? "https" : "http"}://${options.host}:${port}/`)
+  if (kazoku) server.once("close", kazoku.close)
+  const host = home ? STUDIO : options.host
+  await listen(server, host, port)
+  log(`serving ${root} on ${cert ? "https" : "http"}://${host}:${port}/`)
   if (lan) {
     const redirect = createRedirectServer(lan.ip, hasLanName)
     try {

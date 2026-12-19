@@ -1,0 +1,176 @@
+import * as React from "react"
+import type { HeadFC } from "gatsby"
+import type { Board, Item, Kind } from "../../ops/intranet/household.mts"
+import Layout from "../components/Layout"
+import Masthead from "../components/Masthead"
+import SiteHead from "../components/SiteHead"
+import { useLanguage } from "../components/Language"
+import { HouseholdForm } from "../components/HouseholdForm"
+import type { Draft, Submit } from "../components/HouseholdForm"
+import "../styles/kazoku.css"
+
+function useBoard() {
+  const [board, setBoard] = React.useState<Board>()
+  const [error, setError] = React.useState(0)
+  const [busy, setBusy] = React.useState(false)
+  const active = React.useRef<AbortController>()
+  const writing = React.useRef(false)
+  const refresh = React.useCallback(async (body?: Record<string, unknown>, csrf = "") => {
+    if (active.current && (!body || writing.current)) return false
+    active.current?.abort()
+    writing.current = !!body
+    const controller = new AbortController()
+    active.current = controller
+    const timeout = window.setTimeout(() => controller.abort(), 12000)
+    setBusy(!!body)
+    try {
+      const response = await fetch("/api/kazoku", {
+        method: body ? "POST" : "GET", credentials: "same-origin", cache: "no-store",
+        signal: controller.signal, headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+        body: body && JSON.stringify(body),
+      })
+      if (!response.ok) throw response.status
+      const next: Board = await response.json()
+      if (active.current !== controller) return false
+      setBoard(next)
+      if (body) setError(0)
+      else setError(code => code === 409 ? code : 0)
+      return true
+    } catch (reason) {
+      if (active.current !== controller) return false
+      const code = typeof reason === "number" ? reason : 503
+      if (code !== 409 && code !== 429 && body?.action !== "login") setBoard(undefined)
+      setError(code)
+      return false
+    } finally {
+      window.clearTimeout(timeout)
+      if (active.current === controller) {
+        active.current = undefined
+        setBusy(false)
+      }
+    }
+  }, [])
+  React.useEffect(() => {
+    const read = () => { if (!document.hidden) void refresh() }
+    const clear = () => {
+      active.current?.abort()
+      active.current = undefined
+      setBoard(undefined)
+    }
+    read()
+    const timer = window.setInterval(read, 30000)
+    window.addEventListener("pagehide", clear)
+    window.addEventListener("pageshow", read)
+    document.addEventListener("visibilitychange", read)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener("pagehide", clear)
+      window.removeEventListener("pageshow", read)
+      document.removeEventListener("visibilitychange", read)
+      clear()
+    }
+  }, [refresh])
+  return { board, error, busy, refresh }
+}
+
+function Section({ kind, board, submit }: { kind: Kind; board: Board; submit: Submit }) {
+  const { locale, t } = useLanguage()
+  const [draft, setDraft] = React.useState<Draft>()
+  const [history, setHistory] = React.useState(false)
+  const event = kind === "event"
+  const task = kind === "task"
+  const { user, today } = board
+  const title = event ? t("Calendar", "Calendario") : task ? t("Tasks", "Tareas") : t("Notices", "Avisos")
+  const add = event ? t("Add event", "Añadir evento") : task ? t("Add task", "Añadir tarea") : t("Post notice", "Publicar aviso")
+  const empty = event ? t("No upcoming events.", "No hay próximos eventos.") : task
+    ? t("No tasks due.", "No hay tareas pendientes.") : t("No notices right now.", "No hay avisos por ahora.")
+  const items = board.items.filter(i => i.kind === kind)
+  const past = (i: Item) => event ? i.end.slice(0, 10) < today : !!i.done
+  const visible = items.filter(i => history || !past(i))
+  const date = (value: string, timeOnly = false) => new Date(value + (value.length === 10 ? "T12:00" : "") + "Z")
+    .toLocaleString(locale, { timeZone: "UTC", dateStyle: timeOnly ? undefined : "medium", timeStyle: value.length === 10 ? undefined : "short" })
+  const labels = { family: t("Family", "Familia"), private: t("Only me", "Solo yo"),
+    busy: t("Busy", "Ocupado"), lan: t("Home network", "Red de casa") }
+  return (
+    <section className="k-panel" aria-label={title}>
+      <div className="k-row">
+        <h2>{title}</h2>
+        {user && !draft && <button onClick={() => setDraft({ kind })}>+ {add}</button>}
+      </div>
+      {draft && <HouseholdForm draft={draft} board={board} close={() => setDraft(undefined)}
+        submit={async body => {
+          const saved = await submit(body)
+          if (saved) setDraft(undefined)
+          return saved
+        }} />}
+      {!visible.length && !draft && <p>{empty}</p>}
+      <ul>{visible.map(i => {
+        const mine = i.owner === user && !!user
+        const act = (action: string) => submit({ action, id: i.id, version: i.version })
+        const when = event ? date(i.start) + " – " + date(i.end, i.start.slice(0, 10) === i.end.slice(0, 10))
+          : task ? date(i.start) : i.end ? t("Until ", "Hasta ") + date(i.end) : ""
+        return <li key={i.id}>
+          {when && <div className="k-date">{when}</div>}
+          <strong className={i.done ? "k-done" : ""}>{i.title || labels.busy}</strong>
+          {task ? <div>{i.assignee || t("Anyone", "Cualquiera")}
+            {i.repeat === "weekly" && t(" · Weekly", " · Cada semana")}
+            {i.repeat === "daily" && t(" · Daily", " · Cada día")}
+          </div> : user && <div>{i.owner} · {labels[i.audience]}</div>}
+          <div className="k-row">
+            {task && !i.assignee && !i.done && <button onClick={() => act("claim")}>{t("Claim", "Me encargo")}</button>}
+            {task && (mine || !i.assignee || i.assignee === user) && <button onClick={() => act("toggle")}>
+              {i.done ? t("Reopen", "Reabrir") : i.repeat === "once" ? t("Done", "Hecha") : t("Done & repeat", "Hecha y repetir")}
+            </button>}
+            {mine && !draft && <button onClick={() => setDraft({ kind, item: i })}>{t("Edit", "Editar")}</button>}
+          </div>
+        </li>
+      })}</ul>
+      {items.some(past) && <button aria-pressed={history} onClick={() => setHistory(!history)}>
+        {history ? t("Hide history", "Ocultar historial") : t("Show history", "Ver historial")}
+      </button>}
+    </section>
+  )
+}
+
+function Hub() {
+  const { t } = useLanguage()
+  const { board, busy, error, refresh } = useBoard()
+  const submit: Submit = body => refresh(body, board?.csrf)
+  return <div className="kazoku">
+    {error !== 0 && <div className="k-row" role="alert">
+      {error === 401 ? t("Sign in again with your household account.", "Inicia sesión de nuevo con tu cuenta familiar.")
+        : error === 429 ? t("Too many attempts. Try again later.", "Demasiados intentos. Inténtalo más tarde.")
+        : error === 409 ? t("Check dates and permissions. Refresh if someone changed this item.",
+          "Revisa las fechas y permisos. Actualiza si alguien modificó este elemento.")
+        : t("Connect to home Wi-Fi and open AnteikuNET over HTTPS.", "Conéctate a la red de casa y abre AnteikuNET por HTTPS.")}
+      <button onClick={() => void refresh()}>{t("Refresh", "Actualizar")}</button>
+    </div>}
+    {!board && !error && <p role="status">{t("Opening your home…", "Abriendo tu hogar…")}</p>}
+    {board && <fieldset disabled={busy} key={board.user}>
+      <div className="k-account">
+        <div><strong>{board.user || t("Home network", "Red de casa")}</strong>
+          <div>{t("Home time", "Hora de casa")} · {board.zone}</div></div>
+        {board.user ? <button onClick={() => submit({ action: "logout" })}>{t("Sign out", "Cerrar sesión")}</button> :
+          <form className="k-row" onSubmit={e => {
+            e.preventDefault()
+            submit({ action: "login", ...Object.fromEntries(new FormData(e.currentTarget)) })
+          }}>
+            <label>{t("Member", "Miembro")}<input name="user" autoComplete="username" autoCapitalize="none" required /></label>
+            <label>{t("Password", "Contraseña")}<input type="password" name="password" autoComplete="current-password" required /></label>
+            <button className="k-primary">{t("Sign in", "Iniciar sesión")}</button>
+          </form>}
+      </div>
+      <div className="k-grid">
+        <Section board={board} kind="event" submit={submit} />
+        {board.user && <Section board={board} kind="task" submit={submit} />}
+        <Section board={board} kind="notice" submit={submit} />
+      </div>
+    </fieldset>}
+  </div>
+}
+
+export default function Kazoku() {
+  return <Layout><Masthead kazoku /><Hub /></Layout>
+}
+
+export const Head: HeadFC = () => <SiteHead title="Kazoku · AnteikuNET" />
