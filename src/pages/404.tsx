@@ -1,49 +1,27 @@
 import * as React from "react"
 import { Link, HeadFC, PageProps } from "gatsby"
+import { useLanguage } from "../components/Language"
+import Layout from "../components/Layout"
+import SiteHead from "../components/SiteHead"
 
-const pageStyles = {
-  color: "#232129",
-  padding: "96px",
-  fontFamily: "-apple-system, Roboto, sans-serif, serif",
-}
-const headingStyles = {
-  marginTop: 0,
-  marginBottom: 64,
-  maxWidth: 320,
-}
-
-const paragraphStyles = {
-  marginBottom: 48,
-}
-const codeStyles = {
-  color: "#8A6534",
-  padding: 4,
-  backgroundColor: "#FFF4DB",
-  fontSize: "1.25rem",
-  borderRadius: 4,
-}
-
-const NotFoundPage: React.FC<PageProps> = () => {
+function MissingPage() {
+  const { t } = useLanguage()
   return (
-    <main style={pageStyles}>
-      <h1 style={headingStyles}>Page not found</h1>
-      <p style={paragraphStyles}>
-        Sorry 😔, we couldn’t find what you were looking for.
-        <br />
-        {process.env.NODE_ENV === "development" ? (
-          <>
-            <br />
-            Try creating a page in <code style={codeStyles}>src/pages/</code>.
-            <br />
-          </>
-        ) : null}
-        <br />
-        <Link to="/">Go home</Link>.
-      </p>
-    </main>
+    <section className="notice" aria-labelledby="not-found-title">
+      <p className="masthead__eyebrow">404</p>
+      <h1 className="notice__title" id="not-found-title">
+        {t("Page not found", "Página no encontrada")}
+      </h1>
+      <p className="notice__text">{t("Nothing on AnteikuNET lives at this address.", "No hay nada en esta dirección de AnteikuNET.")}</p>
+      <Link className="button" to="/">
+        {t("Go home", "Volver al inicio")}
+      </Link>
+    </section>
   )
 }
 
+const NotFoundPage: React.FC<PageProps> = () => <Layout><MissingPage /></Layout>
+
 export default NotFoundPage
 
-export const Head: HeadFC = () => <title>Not found</title>
+export const Head: HeadFC = () => <SiteHead title="Not found · AnteikuNET" />

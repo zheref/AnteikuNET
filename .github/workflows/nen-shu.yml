@@ -1,9 +1,16 @@
-# .github/workflows/nen-shu.yml -- written by `nen scaffold`.
+# .github/workflows/nen-shu.yml -- written by `nen scaffold`, then completed
+# for this repository (ANT-IS-#4).
 #
-# Every step below is `nen shu <verb>`, and every argv those verbs run comes
-# from THIS repository's own nen/contract.json. Nothing in this file names a
-# build tool, a package manager or a test runner, and nothing in it should:
-# to change what CI runs, change the declaration.
+# Every check below is `nen shu <verb>`, and every argv those verbs run comes
+# from THIS repository's own nen/contract.json. To change what CI checks,
+# change the declaration, not this file.
+#
+# What this file adds to the scaffold, and why: nen never installs a toolchain
+# or a dependency tree (`nen shu tools` is verify-only for pnpm here), and every
+# declared verb runs Node against the lane's own node_modules. So the job first
+# provisions the toolchain the declaration pins -- Node, and pnpm at the
+# version package.json `packageManager` names -- and installs the locked
+# dependencies. Only then does it run the declared checks.
 name: nen shu
 
 on:
@@ -22,17 +29,45 @@ permissions:
 jobs:
   shu:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GATSBY_TELEMETRY_DISABLED: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      # Pinned by ref. Re-pinning this repository is this one value; the
-      # bootstrap verifies the binary it fetches against the release manifest.
+      # The declared toolchain (nen/contract.json project.toolchain): Node
+      # >=18, and Gatsby 5.16 caps it below 26.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      # pnpm at the exact version package.json `packageManager` pins. No
+      # `version:` input is given, so the action reads packageManager and the
+      # pin lives in one place.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      # Pinned by ref AND by digest. The bootstrap checks the binary against
+      # its release's own SHA256SUMS, which only catches corruption: the tag,
+      # the script and the manifest are all mutable together. So the script
+      # and the linux-x64 binary are also checked here against digests this
+      # file carries -- the same v1.0.0 values Hatsu's dependency contract
+      # pins and pr-readiness.yml renders. Re-pinning moves all three values.
       - name: nen
         env:
           NEN_REF: v1.0.0
+          NEN_SCRIPT_SHA256: abf2bde0ebc207588bd078acbf861377d4755562514aec26d070aafd1267ba70
+          NEN_BINARY_SHA256: 418f19deee6ca7680da4549d0d08ddff93930b0620fe364b67c2c16ccccf1425
         run: |
-          curl -fsSL "https://raw.githubusercontent.com/zheref/nen/${NEN_REF}/bootstrap/nen.sh" -o nen-bootstrap.sh
-          echo "NEN=$(bash nen-bootstrap.sh --ref "${NEN_REF}")" >> "${GITHUB_ENV}"
+          set -euo pipefail
+          script="${RUNNER_TEMP}/nen-bootstrap.sh"
+          curl -fsSL "https://raw.githubusercontent.com/zheref/nen/${NEN_REF}/bootstrap/nen.sh" -o "${script}"
+          printf '%s  %s\n' "${NEN_SCRIPT_SHA256}" "${script}" | sha256sum -c -
+          bin="$(bash "${script}" --ref "${NEN_REF}")"
+          [ -x "${bin}" ] || { echo "::error::bootstrap printed '${bin}', which is not executable."; exit 1; }
+          printf '%s  %s\n' "${NEN_BINARY_SHA256}" "${bin}" | sha256sum -c -
+          echo "NEN=${bin}" >> "${GITHUB_ENV}"
 
       # Read-only: reports what this runner has against what the declaration
       # pins, and installs nothing. Exit 5 is "a pinned tool is missing" and
@@ -51,21 +86,29 @@ jobs:
           fi
           exit "${status}"
 
+      # The locked tree, exactly as pnpm-lock.yaml records it. pnpm-workspace.yaml
+      # supplies nodeLinker: hoisted (the declared verbs run
+      # node_modules/gatsby/cli.js by path) and the reviewed allowBuilds list.
+      - name: dependencies
+        run: pnpm install --frozen-lockfile
+
       # --dry-run FIRST on every verb. It prints the argv the declaration
       # states and spawns nothing, so a declaration that drifted fails here
-      # rather than half-way through a real build.
-      - name: build / test / lint
+      # rather than half-way through a real build. The list is every check
+      # the declaration can run: a verb it seats as unsupported answers 4 and
+      # is reported, not failed.
+      - name: build / typecheck / test / lint / coverage
         run: |
           set +e
-          for verb in build test lint; do
+          for verb in build typecheck test lint coverage; do
             # The empty second form is deliberately unquoted: it must vanish.
             for form in "--dry-run" ""; do
               "${NEN}" shu "${verb}" --repo . ${form}
               status=$?
               [ "${status}" -eq 0 ] && continue
-              # 4 is "this lane declares no such verb" -- a fact about the
-              # repository, not a failure of the run.
-              [ "${status}" -eq 4 ] && { echo "shu ${verb}: not declared for this lane"; break; }
+              # 4 is "this lane seats the verb as unsupported" -- a fact the
+              # declaration states, not a failure of the run.
+              [ "${status}" -eq 4 ] && { echo "shu ${verb}: declared unsupported for this lane (exit 4)"; break; }
               exit "${status}"
             done
           done

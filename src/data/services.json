@@ -1,0 +1,85 @@
+{
+  "$comment": "lanHost replaces {host} even in localhost previews. Use a literal address for services on another machine. Optional wan URLs identify public HTTPS counterparts. Service names determine LAN control IDs.",
+  "lanHost": "192.168.1.81",
+  "services": [
+    {
+      "name": "Almighty",
+      "icon": "/icons/telescope.svg",
+      "address": "https://192.168.1.81:4778/",
+      "description": "Watchman · Sign-in required",
+      "group": "Web",
+      "descriptionEs": "Watchman · Requiere iniciar sesión"
+    },
+    {
+      "name": "GymKai",
+      "icon": "/icons/gymkai.svg",
+      "address": "http://{host}:3048/",
+      "description": "Fitness coaching",
+      "group": "Web",
+      "descriptionEs": "Entrenamiento físico",
+      "wan": "https://gymk.ai/"
+    },
+    {
+      "name": "GymKai (Expo Go)",
+      "icon": "/icons/gymkai.svg",
+      "address": "http://{host}:8082/",
+      "launch": "exp://{host}:8082",
+      "description": "Open in Expo Go on your phone",
+      "group": "Native",
+      "descriptionEs": "Ábrela con Expo Go en tu celular"
+    },
+    {
+      "name": "Filo",
+      "icon": "/icons/filo.svg",
+      "address": "http://{host}:3070/",
+      "description": "Barbershop bookings",
+      "group": "Web",
+      "descriptionEs": "Reservas de barbería",
+      "wan": "https://filo.instarti.us/"
+    },
+    {
+      "name": "Kro Web",
+      "icon": "/icons/kro.png",
+      "address": "http://{host}:3080/",
+      "description": "Time management",
+      "group": "Web",
+      "descriptionEs": "Gestión del tiempo",
+      "wan": "https://kroapp.com/"
+    },
+    {
+      "name": "Ztyle",
+      "icon": "/icons/ztyle.svg",
+      "address": "http://{host}:3110/",
+      "description": "Wardrobe planner",
+      "group": "Web",
+      "descriptionEs": "Planificador de atuendos",
+      "wan": "https://ztyle.zheref.io/"
+    },
+    {
+      "name": "Ztyle (Expo Go)",
+      "icon": "/icons/ztyle.svg",
+      "address": "http://{host}:8083/",
+      "launch": "exp://{host}:8083",
+      "description": "Open in Expo Go on your phone",
+      "group": "Native",
+      "descriptionEs": "Ábrela con Expo Go en tu celular"
+    },
+    {
+      "name": "SwiftCheats",
+      "icon": "/icons/book.svg",
+      "address": "http://{host}:3120/",
+      "description": "Swift reference sheets",
+      "group": "Web",
+      "descriptionEs": "Guías rápidas de Swift",
+      "wan": "https://swiftcheats.zheref.dev/"
+    },
+    {
+      "name": "AnteikuTV",
+      "icon": "/icons/tv.svg",
+      "description": "Apple TV app",
+      "group": "Native",
+      "active": false,
+      "descriptionEs": "App para Apple TV"
+    }
+  ]
+}

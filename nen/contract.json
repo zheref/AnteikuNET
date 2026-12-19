@@ -28,12 +28,38 @@
             "jest.config.cjs",
             "--runInBand",
             "--json",
-            "--outputFile=jest-results.json"
+            "--outputFile=jest-results.json",
+            "--coverage",
+            "--coverageReporters=lcov",
+            "--coverageDirectory=coverage"
           ],
-          "why": "Adoption recipe for Jest 29 and React Testing Library. Node resolves Jest from the lane, including packages hoisted by a workspace. Install the fixture's dependencies and adopt its config, preprocessor, setup and mocks before applying the recipe.",
+          "why": "Run the dashboard and intranet suites once and capture LCOV for touched-file measurement. Focused runs use explicit test paths and separate results.",
           "artifacts": [
-            "jest-results.json"
-          ]
+            "jest-results.json",
+            "coverage/lcov.info"
+          ],
+          "select": {
+            "exe": "node",
+            "argv": [
+              "--eval",
+              "const entry = require.resolve('jest/bin/jest'); process.argv.splice(1, 0, entry); require(entry)",
+              "--",
+              "--config",
+              "jest.config.cjs",
+              "--runInBand",
+              "--json",
+              "--outputFile=.nen/focused/jest-results.json",
+              "--runTestsByPath"
+            ],
+            "each": [
+              "{id}"
+            ],
+            "pattern": "src/__tests__/[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+\\.test\\.tsx?",
+            "results": {
+              "path": ".nen/focused/jest-results.json",
+              "format": "assertion-results"
+            }
+          }
         },
         "ui-test": {
           "unsupported": "PROPOSED SEAT -- replace it. nen shu detect wrote this row because the reference pack proposes no command for 'ui-test' on gatsby; nen never invents one. The pack's own reason: No UI or E2E runner of any kind."
@@ -70,6 +96,14 @@
           ],
           "why": "Serves the PRODUCTION build on port 9000, so it requires a prior `build` exactly as every other `run` row in this pack does. Runs the lane's installed Gatsby CLI by path (pnpm nodeLinker: hoisted keeps it at node_modules/gatsby), because nen does not put node_modules/.bin on PATH and a --eval wrapper leaks into gatsby-worker children (hatsu:okiro, 2026-12-07)."
         },
+        "deploy": {
+          "exe": "node",
+          "argv": [
+            "ops/intranet/anteikunet.mts",
+            "deploy"
+          ],
+          "why": "ANT#2: build this checkout and land its public/ in the always-on intranet service's deploy directory (~/Library/Application Support/AnteikuNET), switching the live release atomically with no restart. The target supplies the checkout path. Installing or removing the launchd job is a separate, owner-run step (pnpm intranet install|uninstall), never a deploy. Needs Node >=22.18.0 (unflagged type stripping for .mts and import.meta.dirname), above toolchain.node's >=18.0.0 floor, which stays the site build's; the Mac Studio runs Node 24 (ANT#2 Platforms)."
+        },
         "coverage": {
           "exe": "node",
           "argv": [
@@ -95,9 +129,20 @@
         "darwin",
         "linux",
         "win32"
+      ],
+      "deploy": [
+        "darwin"
       ]
     },
-    "targets": {},
+    "targets": {
+      "mac-studio-lan": {
+        "nonProduction": true,
+        "args": [
+          "."
+        ],
+        "why": "Private non-production home LAN (ANT#2). Builds this checkout and switches the shared Mac Studio dashboard served by com.anteikunet.intranet on HTTPS port 443 with HTTP redirects on port 80. The localhost preview on port 4173 is separate."
+      }
+    },
     "kind": "product",
     "$kind": "one of: product | process | library",
     "toolchain": {

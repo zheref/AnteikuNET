@@ -3,7 +3,7 @@
   "consumers": [
     {
       "repo": "zheref/AnteikuNET",
-      "role": "AnteikuNET -- the static intranet home page served on the Mac Studio's port 80, Gatsby",
+      "role": "AnteikuNET -- the static Gatsby intranet home page served over HTTPS on the Mac Studio",
       "kind": "product",
       "gate": "G2",
       "consumes": []

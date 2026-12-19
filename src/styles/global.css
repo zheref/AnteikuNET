@@ -1,0 +1,1896 @@
+/*
+ * AnteikuNET: Liquid Glass surfaces (Apple) moved by Material 3 Expressive
+ * springs. Every colour (shadows included) and every easing and duration is a
+ * custom property from src/theme/cssVariables.ts. Spacing and type sizes are
+ * rem literals on a 4 px grid; body copy is never below 1rem (UX-8).
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@media (any-pointer: fine) {
+  *,
+  *::before,
+  *::after {
+    cursor: default;
+  }
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--color-base);
+  color: var(--page-text);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---- Page frame and the ambient light the glass refracts ---------------- */
+
+.page {
+  position: relative;
+  min-height: 100vh;
+  isolation: isolate;
+}
+
+.ambient {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ambient__field {
+  position: absolute;
+  width: 60vmax;
+  height: 60vmax;
+  border-radius: 50%;
+  filter: blur(60px);
+  opacity: 1;
+  /* One slow drift that settles inside five seconds (WCAG 2.2.2), then holds. */
+  animation: ambient-drift 4.8s ease-in-out 1 both;
+}
+
+.ambient__field--1 {
+  top: -20vmax;
+  left: -15vmax;
+  background: radial-gradient(circle, var(--ambient-1), transparent 70%);
+}
+
+.ambient__field--2 {
+  top: 10vmax;
+  right: -20vmax;
+  background: radial-gradient(circle, var(--ambient-2), transparent 70%);
+  animation-direction: reverse;
+}
+
+.ambient__field--3 {
+  bottom: -25vmax;
+  left: 20vmax;
+  background: radial-gradient(circle, var(--ambient-3), transparent 70%);
+}
+
+@keyframes ambient-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(4vmax, -3vmax, 0) scale(1.08);
+  }
+}
+
+.page__main {
+  padding-bottom: max(2.5rem, env(safe-area-inset-bottom));
+}
+
+/* Blend into browser-owned status bars where the page cannot draw under them. */
+@media (pointer: coarse) and (display-mode: browser) {
+  body {
+    background: rgb(var(--coffee));
+  }
+
+  .page {
+    background: var(--color-base);
+  }
+}
+
+/* Put the host after the catalog on phones, including landscape phones. */
+@media (pointer: coarse) and (max-width: 599px),
+  (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .page__main {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .host-banner {
+    order: 1;
+  }
+}
+
+.host-banner,
+.toolbar,
+.grid,
+.footnote,
+.empty,
+.page__main > .control {
+  width: min(72rem, 100% - 2rem - 2 * var(--side-inset));
+  margin-inline: auto;
+}
+
+/* ---- Café masthead ------------------------------------------------------- */
+
+.masthead {
+  position: relative;
+  z-index: 2;
+  /* Keep the photo full bleed while insetting only its foreground. */
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+  color: var(--cream);
+  background: rgb(var(--coffee));
+  isolation: isolate;
+}
+
+.masthead::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background:
+    linear-gradient(var(--hero-edge, rgb(var(--coffee) / 0.8)), rgb(var(--coffee) / 0.52) 15%, transparent 34%, transparent 75%, rgb(var(--coffee) / 0.22)),
+    radial-gradient(ellipse 29% 82% at 50% 57%, rgb(var(--coffee) / 0.68) 28%, transparent 95%),
+    url("/cafe.webp") center 45% / cover;
+}
+
+.masthead__bar,
+.masthead__actions,
+.brand,
+.host {
+  display: flex;
+  align-items: center;
+}
+
+.masthead__bar {
+  position: relative;
+  gap: 1.25rem;
+  margin-inline: clamp(1rem, 4vw, 4rem);
+  padding-top: 1.25rem;
+  min-height: 4rem;
+  flex-wrap: wrap;
+  text-shadow: 0 1px 5px rgb(var(--coffee));
+}
+
+.masthead__actions {
+  flex: none;
+  width: max-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: inherit;
+}
+
+.masthead__drawer {
+  display: contents;
+  gap: inherit;
+}
+
+/* The nav stays measurable at its intrinsic width even when the row is shut. */
+.masthead__bar[data-compact="true"] {
+  row-gap: 0;
+}
+
+.masthead__bar[data-compact="true"] .masthead__drawer {
+  flex: 0 0 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(-0.5rem);
+  transition: grid-template-rows 260ms ease, transform 260ms ease, opacity 180ms ease;
+}
+
+.masthead__bar[data-compact="true"] .masthead__drawer[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: none;
+}
+
+.masthead__bar[data-compact="true"] .masthead__actions {
+  min-height: 0;
+  overflow: clip;
+  margin-inline: auto;
+  row-gap: 0.5rem;
+  align-content: start;
+  transition: visibility 0s;
+}
+
+.masthead__bar[data-compact="true"] .masthead__actions > * {
+  margin-top: 0.75rem;
+}
+
+.masthead__bar[data-compact="true"] .masthead__actions[aria-hidden="true"] {
+  visibility: hidden;
+  pointer-events: none;
+  transition-delay: 180ms;
+}
+
+.masthead__action {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius-pill);
+  padding: 0;
+  border: none;
+}
+
+.masthead .masthead__more[aria-expanded="true"] {
+  background: var(--cream);
+  color: rgb(var(--coffee));
+}
+
+.brand {
+  margin: 0 auto 0 0;
+  flex: none;
+  overflow-wrap: anywhere;
+  gap: 0.55rem;
+  font-size: 1.4rem;
+  letter-spacing: -0.04em;
+}
+
+.host {
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 550;
+}
+
+.welcome {
+  text-align: center;
+  padding: clamp(1.5rem, 3vw, 3.25rem) 1rem clamp(3.25rem, 5vw, 5.5rem);
+  text-shadow: 0 2px 12px rgb(var(--coffee));
+}
+
+.welcome__date {
+  margin: 0;
+  min-height: 1.5em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.875rem;
+  font-weight: 600;
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: var(--gold);
+}
+
+.welcome__date::before,
+.welcome__date::after {
+  content: "";
+  width: 2.25rem;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.welcome__title {
+  margin: 0.55rem 0 0.875rem;
+  font: 500 clamp(min(2.6rem, 19vw), 5.2vw, 5.25rem) / 1.1 "Iowan Old Style", Georgia, ui-serif, serif;
+  letter-spacing: -0.045em;
+}
+
+.summary {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+/* Reserve the first check's line inside the existing hero, so the grid stays put. */
+.welcome:has(.summary) {
+  padding-bottom: clamp(1.75rem, 5vw - 1.5rem, 4rem);
+}
+
+.welcome__updated {
+  display: block;
+  margin-top: 0.25rem;
+  min-height: 1.5em;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--cream);
+  text-shadow: 0 1px 4px rgb(var(--coffee)), 0 0 10px rgb(var(--coffee));
+}
+
+.summary::before {
+  content: "";
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  margin-right: 0.625rem;
+  vertical-align: 0.08em;
+  background: var(--gold);
+  box-shadow: 0 0 0 4px rgb(var(--coffee) / 0.4);
+}
+
+.summary[data-health="up"]::before {
+  background: var(--sage);
+}
+
+/* Host and language */
+.languages {
+  display: flex;
+  background: rgb(var(--coffee) / 0.62);
+  box-shadow: inset 0 0 0 1px var(--glass-highlight);
+  border-radius: var(--radius-pill);
+  padding: 0.1875rem;
+}
+
+.languages button {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: 650 0.8125rem system-ui, sans-serif;
+  border-radius: inherit;
+  min-height: 2.375rem;
+  min-width: 2.75rem;
+}
+
+.languages button[aria-pressed="true"] {
+  background: var(--cream);
+  color: rgb(var(--coffee));
+}
+
+.masthead__action:focus-visible,
+.languages button:focus-visible {
+  outline: 2px solid var(--cream);
+  outline-offset: 2px;
+}
+
+.host-banner {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+  padding: 1.125rem 1.625rem;
+}
+
+.host-banner__portrait {
+  flex: none;
+  width: 5.25rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 0 0 3px var(--glass-rim);
+}
+
+.host-banner__portrait img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 35%;
+}
+
+.host-banner__identity {
+  display: grid;
+  flex: none;
+}
+
+.host-banner__identity span {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+}
+
+.host-banner__identity strong {
+  font: 500 1.875rem/1.25 "Iowan Old Style", Georgia, ui-serif, serif;
+  letter-spacing: -0.035em;
+}
+
+.host-banner p {
+  margin: 0 0 0 0.75rem;
+  padding-inline: 2rem 1rem;
+  border-left: 1px solid var(--glass-rim);
+  color: var(--text-secondary);
+  text-wrap: pretty;
+}
+
+/* ---- Collection toolbar ------------------------------------------------- */
+
+.toolbar,
+.filters,
+.search,
+.views {
+  display: flex;
+  align-items: center;
+}
+
+.toolbar {
+  flex-wrap: wrap;
+  gap: 0.875rem;
+  margin-block: 1.375rem;
+}
+
+.filters {
+  margin-right: auto;
+  gap: 0.875rem;
+  max-width: 100%;
+}
+
+.segments {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.filters::before {
+  content: "";
+  height: 1.5rem;
+  width: 1px;
+  background: var(--page-text-secondary);
+  opacity: 0.35;
+  order: 1;
+}
+
+.segments:last-child {
+  order: 2;
+}
+
+.toolbar button {
+  display: grid;
+  place-items: center;
+  padding: 0 1.125rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  color: var(--page-text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-pill);
+  transition: background-color var(--motion-effectsDefault-duration) var(--motion-effectsDefault);
+}
+
+.toolbar button:hover {
+  background: var(--glass-rim);
+}
+
+.filters button[aria-pressed="true"] {
+  background: var(--page-text);
+  color: var(--color-base);
+}
+
+.views,
+.search {
+  background: var(--glass-fill);
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1px var(--glass-rim);
+}
+
+.views button {
+  padding: 0;
+}
+
+.views button[aria-pressed="true"] {
+  color: var(--text);
+  background: var(--glass-rim);
+  border: 3px solid var(--glass-fill-opaque);
+  box-shadow: inset 0 0 0 2px var(--text-secondary);
+}
+
+.search {
+  padding-inline: 0.875rem;
+  color: var(--text-secondary);
+  gap: 0.5rem;
+  width: 16rem;
+  min-width: 0;
+}
+
+.search input {
+  min-width: 0;
+  flex: 1;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  outline: none;
+  padding: 0;
+  min-height: 2.75rem;
+  appearance: none;
+}
+
+.search input::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+
+.toolbar button:focus-visible,
+.search:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.grid {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: 1.125rem;
+}
+
+.grid--tiles {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+}
+
+@media (max-width: 32rem) {
+  .grid--tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+}
+
+/* Keep group headings for assistive technology while sharing one grid. */
+.group,
+.group ul {
+  display: contents;
+  list-style: none;
+}
+
+.books-intro {
+  grid-column: 1 / -1;
+  margin-top: 1rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--glass-rim);
+}
+
+.books-intro h2 {
+  margin: 0;
+  font: 500 clamp(1.625rem, 3vw, 2rem)/1.2 "Iowan Old Style", Georgia, ui-serif, serif;
+  letter-spacing: -0.035em;
+}
+
+.books-intro p {
+  margin: 0.375rem 0 0;
+  color: var(--page-text-secondary);
+  text-wrap: pretty;
+}
+
+@media (max-width: 48rem) {
+  .toolbar {
+    margin-block: 1.25rem;
+    gap: 0.875rem;
+  }
+
+  .host-banner {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    padding: 1rem 1.25rem;
+    margin-top: 1.25rem;
+    gap: 0.75rem 1rem;
+  }
+
+  .host-banner__portrait {
+    width: 4rem;
+  }
+
+  .host-banner__identity strong {
+    font-size: clamp(1.375rem, 7vw, 1.625rem);
+  }
+
+  .host-banner p {
+    grid-column: 1 / -1;
+    padding: 0;
+    border: 0;
+    margin: 0;
+    font-size: 0.9375rem;
+  }
+
+  .filters {
+    width: 100%;
+    gap: 0.625rem;
+  }
+
+  .segments {
+    flex: 1;
+  }
+
+  .segments button[aria-pressed] {
+    min-width: 0;
+    padding-inline: 0.375rem;
+    font-size: 0.875rem;
+  }
+
+  .filters button {
+    flex: auto;
+    padding-inline: 0.625rem;
+  }
+
+  .search {
+    flex: 1 1 11rem;
+  }
+
+  .masthead::before {
+    background:
+      linear-gradient(var(--hero-edge, rgb(var(--coffee) / 0.63)), rgb(var(--coffee) / 0.62) 12%, rgb(var(--coffee) / 0.53)),
+      url("/cafe.webp") left center / cover;
+  }
+
+  .masthead__bar {
+    gap: 0.75rem;
+  }
+
+  .welcome__date {
+    font-size: 0.75rem;
+    gap: 0.5rem;
+    letter-spacing: 0.12em;
+  }
+
+  .welcome__date::before,
+  .welcome__date::after {
+    width: min(6vw, 2rem);
+  }
+
+  .masthead__bar:not([data-compact]) .masthead__actions {
+    position: absolute;
+    visibility: hidden;
+  }
+}
+
+/* ---- The glass card --------------------------------------------------------
+ * Liquid Glass: a translucent fill that blurs and saturates what lies behind
+ * it, a bright rim, a specular highlight along the top edge and a soft
+ * shadow that lifts it off the page. M3 Expressive: the corner radius morphs
+ * and the card springs on hover and press.
+ */
+
+.card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "icon body arrow"
+    "footer footer footer";
+  align-items: center;
+  gap: 1.25rem 0.875rem;
+  padding: 1.25rem;
+}
+
+.card,
+.host-banner {
+  border-radius: var(--radius-card);
+  background:
+    linear-gradient(180deg, var(--glass-highlight), transparent 42%),
+    var(--glass-fill);
+  color: var(--text);
+  box-shadow:
+    inset 0 0 0 1px var(--glass-rim),
+    0 1px 2px rgb(var(--shadow-color) / 0.06),
+    0 6px 18px -8px rgb(var(--shadow-color) / 0.14);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+}
+
+.card {
+  transition:
+    transform var(--motion-spatialFast-duration) var(--motion-spatialFast),
+    border-radius var(--motion-spatialDefault-duration) var(--motion-spatialDefault),
+    box-shadow var(--motion-effectsDefault-duration) var(--motion-effectsDefault);
+  animation: rise var(--motion-spatialDefault-duration) var(--motion-spatialDefault) backwards;
+  /* The stagger is capped so the last card starts within 300 ms (UX-9). */
+  animation-delay: calc(min(var(--card-index, 0) * 30ms, 220ms) + 80ms);
+}
+
+.card:hover:where(:not([data-status="inactive"])),
+.card:focus-within {
+  transform: translateY(-3px);
+  border-radius: var(--radius-card-hover);
+  box-shadow:
+    inset 0 0 0 1px var(--glass-rim),
+    0 2px 4px rgb(var(--shadow-color) / 0.06),
+    0 20px 44px -14px rgb(var(--shadow-color) / 0.34);
+}
+
+.card:active:where(:not([data-status="inactive"]):not(:has(.card__controls:active))) {
+  transform: scale(0.97);
+  border-radius: var(--radius-card-pressed);
+}
+
+/* Trace the rim without changing the tile size or the keyboard focus ring. */
+@media (min-width: 769px) and (hover: hover) and (pointer: fine) {
+  .card:hover:where(:has(a.card__link)) {
+    outline: 1px solid var(--focus);
+    outline-offset: -1px;
+  }
+}
+
+.card:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.card__icon {
+  grid-area: icon;
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: var(--glass-rim);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.card__icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: inherit;
+}
+
+.card__arrow {
+  grid-area: arrow;
+  color: var(--text-secondary);
+  align-self: start;
+  margin-top: 0.25rem;
+}
+
+.card__body {
+  grid-area: body;
+  min-width: 0;
+}
+
+.card__name {
+  margin: 0;
+  font-size: 1.1875rem;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.card__link {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The name's hit area covers the whole card: selecting the card opens it. */
+.card__link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.card__link:focus {
+  outline: none;
+}
+
+.card__footer,
+.card__address {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.375rem;
+}
+
+.card__footer {
+  grid-area: footer;
+  justify-content: space-between;
+  align-self: end;
+}
+
+.card__address {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.card__port {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  padding: 0.25rem 0.5625rem;
+  border-radius: var(--radius-pill);
+  background: var(--glass-rim);
+  color: var(--text);
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.card__address-text {
+  /* Receive selection gestures above the full-card link. */
+  position: relative;
+  z-index: 1;
+  -webkit-user-select: text;
+  user-select: text;
+  font-family: "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.78125rem;
+  letter-spacing: -0.025em;
+}
+
+.card__description {
+  margin: 0.125rem 0 0;
+  color: var(--text-secondary);
+  font-size: 1rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* Only the tile view changes the internal arrangement of each card. */
+.grid--tiles .card {
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 1;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-areas: "port status" "icon icon" "body body" "address address";
+  grid-template-rows: auto minmax(max-content, 1fr) auto auto;
+  gap: 0.5rem 0.25rem;
+  padding: 0.875rem;
+  text-align: center;
+  align-self: stretch;
+}
+
+.grid--tiles .card__icon {
+  justify-self: center;
+  width: 4.25rem;
+  height: 4.25rem;
+  font-size: 2.5rem;
+  border-radius: 1.375rem;
+}
+
+.grid--tiles .card__arrow {
+  display: none;
+}
+
+.book-card .card__footer {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
+.grid--tiles .book-card .card__arrow {
+  display: block;
+  grid-area: status;
+  justify-self: end;
+  align-self: center;
+  margin: 0;
+  width: 1rem;
+  height: 1rem;
+}
+
+.grid--tiles .book-card .card__name {
+  text-wrap: balance;
+}
+
+.grid--tiles .card__footer,
+.grid--tiles .card__address {
+  display: contents;
+}
+
+.grid--tiles .card__port {
+  grid-area: port;
+  justify-self: start;
+  white-space: nowrap;
+}
+
+.grid--tiles .card__address:not(:has(code)) .card__port {
+  grid-area: address;
+  justify-self: center;
+}
+
+.grid--tiles .status {
+  grid-area: status;
+  justify-self: end;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.grid--tiles .card__address-text {
+  grid-area: address;
+  justify-self: center;
+  max-width: 100%;
+  color: var(--text-secondary);
+}
+
+.grid--tiles .card__controls {
+  justify-content: center;
+}
+
+@container (width < 30rem) {
+  .grid--tiles .card {
+    padding: 0.5rem 0.625rem;
+    gap: 0.25rem 0.125rem;
+  }
+
+  .grid--tiles .card__icon {
+    width: clamp(2rem, 50cqi - 8.125rem, 4rem);
+    height: clamp(2rem, 50cqi - 8.125rem, 4rem);
+    border-radius: 28%;
+    font-size: 1.5rem;
+  }
+
+  .grid--tiles .card__name {
+    font-size: 1rem;
+  }
+
+  .grid--tiles .card__description {
+    font-size: 0.8125rem;
+    line-height: 1.2;
+    min-height: 2.4em;
+    text-wrap: balance;
+  }
+
+  .grid--tiles .card__port,
+  .grid--tiles .status {
+    font-size: 0.6875rem;
+    gap: 0.1875rem;
+    padding: 0.1875rem 0.375rem;
+  }
+
+  .grid--tiles .card__port svg {
+    width: 0.8125rem;
+  }
+
+  .grid--tiles .status__dot {
+    width: 0.375rem;
+    height: 0.375rem;
+  }
+
+  .grid--tiles .card__address-text {
+    font-size: 0.6875rem;
+  }
+}
+
+@container (width < 21rem) {
+  .grid--tiles .card {
+    padding: 0.375rem 0.4375rem;
+    row-gap: 0.125rem;
+  }
+
+  .grid--tiles .card__description {
+    min-height: 0;
+    font-size: 0.75rem;
+  }
+
+  .grid--tiles .card__port,
+  .grid--tiles .status {
+    padding-inline: 0.25rem;
+  }
+}
+
+/* Stack details when large text leaves too little room beside an icon. */
+@container (width < 18rem) {
+  .card {
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "icon arrow" "body body" "footer footer";
+    padding: 0.875rem;
+    gap: 0.75rem;
+  }
+}
+
+/* ---- Service control (ANT#9) ----------------------------------------------
+ * Start, Stop and Restart sit above the card's stretched link, so pressing one
+ * never opens the service. The sign-in panel shares the summary's glass.
+ */
+
+.card__controls {
+  position: relative;
+  z-index: 1;
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  /* Only the buttons catch the pointer; the rest of the strip still opens the service. */
+  pointer-events: none;
+}
+
+.card__control {
+  pointer-events: auto;
+}
+
+.card__control,
+.control__button {
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--glass-highlight);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--text-secondary);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  transition: transform var(--motion-spatialFast-duration) var(--motion-spatialFast);
+}
+
+.card__control:hover:not([aria-disabled="true"]),
+.control__button:hover:not([aria-disabled="true"]) {
+  transform: scale(1.04);
+}
+
+.card__control:active:not([aria-disabled="true"]),
+.control__button:active:not([aria-disabled="true"]) {
+  transform: scale(0.96);
+}
+
+.card__control:focus-visible,
+.control__button:focus-visible,
+.control__field input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.card__control[aria-disabled="true"],
+.control__button[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.card__control-message {
+  color: var(--text-secondary);
+  font-size: 1rem;
+}
+
+.control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--text);
+  text-shadow: none;
+}
+
+.control__note {
+  margin: 0 auto;
+  font-size: 1rem;
+  color: var(--page-text-secondary);
+}
+
+.masthead .masthead__action,
+.masthead .control > .control__button,
+.masthead .install__trigger {
+  background: rgb(var(--coffee) / 0.62);
+  color: var(--cream);
+  box-shadow: inset 0 0 0 1px var(--glass-highlight);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.masthead .control > .control__button:focus-visible,
+.install__trigger:focus-visible {
+  outline-color: var(--cream);
+}
+
+.control__dialog,
+.masthead .control__note:not(.visually-hidden) {
+  padding: 1.25rem;
+  border-radius: var(--radius-card);
+  background: var(--glass-fill-opaque);
+  box-shadow: 0 10px 40px rgb(var(--shadow-color) / 0.3);
+}
+
+.control__dialog {
+  width: min(24rem, 100% - 2rem);
+  border: 0;
+  color: var(--text);
+}
+
+.control__dialog::backdrop {
+  background: rgb(var(--coffee) / 0.56);
+}
+
+.install {
+  display: flex;
+  text-shadow: none;
+}
+
+.install__trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 2.75rem;
+}
+
+.install__dialog {
+  padding: 0;
+  max-height: calc(100% - 2rem);
+  overscroll-behavior: contain;
+}
+
+.install__content {
+  padding: 1.75rem 1.5rem 1.5rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.install__content img {
+  border-radius: 23%;
+  box-shadow: 0 5px 14px rgb(var(--shadow-color) / 0.19);
+}
+
+.install__content h2 {
+  margin: 0.625rem 0 0;
+  font: 500 1.75rem/1.2 "Iowan Old Style", Georgia, serif;
+  letter-spacing: -0.035em;
+}
+
+.install__close {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.install__close:hover {
+  background: var(--glass-rim);
+}
+
+.install__close:focus-visible {
+  outline: 3px solid var(--focus);
+}
+
+.install__notice {
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background: var(--glass-rim);
+}
+
+.install__content ol {
+  text-align: start;
+  padding-inline-start: 1.5rem;
+  margin: 1.25rem 0 1.5rem;
+}
+
+.install__content li + li {
+  margin-top: 0.75rem;
+}
+
+.install__content li::marker {
+  font-weight: 700;
+  color: var(--focus);
+}
+
+.install__done {
+  width: 100%;
+  color: var(--color-base);
+  background: var(--page-text);
+  box-shadow: none;
+}
+
+@media (max-width: 30rem) {
+  .masthead__bar {
+    gap: 0.5rem;
+  }
+  .brand {
+    gap: 0.375rem;
+    font-size: 1.1875rem;
+  }
+}
+
+.control__icon {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .masthead__actions {
+    column-gap: 0.5rem;
+  }
+
+  .masthead .control > .control__button,
+  .masthead .install__trigger {
+    padding-inline: 0.625rem;
+  }
+
+  .install__suffix {
+    display: none;
+  }
+}
+
+@media (max-width: 36rem) {
+  .masthead__bar,
+  .masthead__actions {
+    column-gap: 0.375rem;
+  }
+
+  .host {
+    gap: 0.25rem;
+    font-size: 0.8125rem;
+  }
+
+  .masthead .control > .control__button {
+    width: 2.75rem;
+    display: grid;
+    place-items: center;
+  }
+
+  .control__icon {
+    display: block;
+  }
+
+  .masthead .control > .control__button > span,
+  .install__trigger > span {
+    display: none;
+  }
+}
+
+@media (max-width: 23.75rem) {
+  .masthead__bar {
+    margin-inline: 0.5rem;
+  }
+
+  .masthead__actions {
+    column-gap: 0.25rem;
+  }
+
+  .brand {
+    font-size: 1.0625rem;
+  }
+
+  .languages button {
+    min-width: 2.375rem;
+  }
+
+  .host {
+    font-size: 0.75rem;
+  }
+
+  .host svg {
+    display: none;
+  }
+
+  .filters {
+    gap: 0.375rem;
+  }
+}
+
+.control__form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  gap: 0.75rem;
+}
+
+.control__field,
+.control__field input {
+  min-width: 0;
+}
+
+.control__hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 1rem;
+}
+
+.control__field {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 650;
+}
+
+.control__field input {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: var(--glass-fill-opaque);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--text-secondary);
+  font: inherit;
+  font-weight: 400;
+}
+
+.control__error {
+  margin: 0;
+  color: var(--status-down-text);
+  font-weight: 650;
+}
+
+.control__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.control__button--primary {
+  background: var(--text);
+  color: var(--glass-fill-opaque);
+  box-shadow: none;
+}
+
+/* ---- Status ---------------------------------------------------------------- */
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.75rem 0.25rem 0.625rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  transition:
+    background-color var(--motion-effectsDefault-duration) var(--motion-effectsDefault),
+    color var(--motion-effectsDefault-duration) var(--motion-effectsDefault);
+}
+
+.status__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+  transition: transform var(--motion-spatialFast-duration) var(--motion-spatialFast);
+}
+
+.status--up {
+  background: var(--status-up-fill);
+  color: var(--status-up-text);
+}
+
+.status--up .status__dot {
+  background: var(--status-up-dot);
+}
+
+.status--down {
+  background: var(--status-down-fill);
+  color: var(--status-down-text);
+}
+
+.status--down .status__dot {
+  background: var(--status-down-dot);
+}
+
+.status--checking {
+  background: var(--status-checking-fill);
+  color: var(--status-checking-text);
+}
+
+.status--checking .status__dot {
+  background: var(--status-checking-dot);
+  /* Three beats (4.2 s), then still: inside WCAG 2.2.2's five seconds. */
+  animation: breathe 1.4s var(--motion-effectsDefault) 3 alternate;
+}
+
+/* Not served yet: the neutral pill, with a hollow dot that never pulses. */
+.status--inactive {
+  background: var(--status-checking-fill);
+  color: var(--status-checking-text);
+}
+
+.status--inactive .status__dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--status-checking-dot);
+}
+
+/*
+ * An inactive entry is listed but not linked, so it does not read as a target:
+ * no hover lift or press (scoped out above with :where, which adds no
+ * specificity), no stretched hit area, and a dimmed icon. The icon is
+ * decoration (aria-hidden); the name, port and pill keep their full contrast.
+ */
+.card[data-status="inactive"] {
+  cursor: default;
+}
+
+.card__link--inactive::after {
+  content: none;
+}
+
+.card[data-status="inactive"] .card__icon {
+  opacity: 0.5;
+}
+
+@keyframes breathe {
+  from {
+    transform: scale(0.7);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}
+
+.page__main > .control .control__note {
+  margin-top: 0.125rem;
+  font-size: 0.875rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.footnote,
+.empty {
+  margin-block: 2rem 0.5rem;
+  text-align: center;
+  color: var(--page-text-secondary);
+  font-size: 1rem;
+}
+
+/* ---- 404 ------------------------------------------------------------------- */
+
+.page:has(.notice) {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(rgb(var(--coffee) / 0.52), rgb(var(--coffee) / 0.52)), url("/cafe.webp") center / cover;
+}
+
+.page:has(.notice) .ambient {
+  display: none;
+}
+
+.notice {
+  overflow-wrap: anywhere;
+  margin: 1rem;
+  max-width: 34rem;
+  padding: 2rem;
+  border-radius: var(--radius-card);
+  background:
+    linear-gradient(180deg, var(--glass-highlight), transparent 42%),
+    var(--glass-fill);
+  color: var(--text);
+  box-shadow:
+    inset 0 0 0 1px var(--glass-rim),
+    0 6px 18px -8px rgb(var(--shadow-color) / 0.14);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  animation: rise var(--motion-spatialDefault-duration) var(--motion-spatialDefault) backwards;
+}
+
+.notice .masthead__eyebrow {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--text-secondary);
+}
+
+.notice__title {
+  margin: 0;
+  font: 500 2.5rem / 1.1 "Iowan Old Style", Georgia, ui-serif, serif;
+  letter-spacing: -0.02em;
+}
+
+.notice__text {
+  margin: 0.5rem 0 1.5rem;
+  color: var(--text-secondary);
+}
+
+.button {
+  display: inline-block;
+  padding: 0.625rem 1.25rem;
+  border-radius: var(--radius-pill);
+  background: var(--text);
+  color: var(--glass-fill-opaque);
+  font-weight: 650;
+  text-decoration: none;
+  transition:
+    transform var(--motion-spatialFast-duration) var(--motion-spatialFast),
+    border-radius var(--motion-spatialDefault-duration) var(--motion-spatialDefault);
+}
+
+.button:hover {
+  transform: scale(1.04);
+}
+
+.button:active {
+  transform: scale(0.96);
+  border-radius: 0.75rem;
+}
+
+.button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* ---- Reduced motion (AC-4): no travel, no springs; a fade where it helps ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .masthead__bar[data-compact="true"] .masthead__drawer,
+  .masthead__bar[data-compact="true"] .masthead__actions[aria-hidden="true"] {
+    transition: none;
+    transform: none;
+  }
+
+  .ambient__field {
+    animation: none;
+  }
+
+  .card,
+  .notice {
+    animation-name: fade;
+    animation-duration: 200ms;
+    animation-timing-function: linear;
+  }
+
+  .card {
+    animation-delay: 0ms;
+    transition: box-shadow 150ms linear;
+  }
+
+  .card:hover,
+  .card:focus-within,
+  .card:active {
+    transform: none;
+    border-radius: var(--radius-card);
+  }
+
+  .toolbar button,
+  .status,
+  .status__dot,
+  .button,
+  .card__control,
+  .control__button {
+    transition: none;
+  }
+
+  .card__control:hover:not([aria-disabled="true"]),
+  .card__control:active:not([aria-disabled="true"]),
+  .control__button:hover:not([aria-disabled="true"]),
+  .control__button:active:not([aria-disabled="true"]) {
+    transform: none;
+  }
+
+  .button:hover,
+  .button:active {
+    transform: none;
+    border-radius: var(--radius-pill);
+  }
+
+  .status--checking .status__dot {
+    animation: none;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---- Reduced transparency, more contrast, no backdrop support (AC-5) ------- */
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .ambient {
+    display: none;
+  }
+
+  .host-banner,
+  .card,
+  .card:hover,
+  .card:focus-within,
+  .notice,
+  .summary,
+  .control {
+    background: var(--glass-fill-opaque);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow:
+      inset 0 0 0 1px var(--text-secondary),
+      0 1px 2px rgb(var(--shadow-color) / 0.12);
+  }
+
+  .masthead .control {
+    background: none;
+    box-shadow: none;
+  }
+
+  .summary {
+    display: inline-block;
+    padding: 0.375rem 0.875rem;
+    border-radius: var(--radius-pill);
+    color: var(--text);
+    text-shadow: none;
+  }
+
+  .search,
+  .views,
+  .masthead .masthead__action,
+  .masthead .install__trigger,
+  .masthead .control > .control__button {
+    background: var(--glass-fill-opaque);
+    color: var(--text);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .card__icon {
+    background: var(--color-base);
+  }
+}
+
+@media (prefers-contrast: more) {
+  .masthead::before {
+    background: none;
+  }
+
+  .masthead .control {
+    box-shadow: none;
+  }
+
+  .card__address,
+  .card__description,
+  .notice__text,
+  .masthead__eyebrow,
+  .footnote {
+    color: inherit;
+  }
+
+  .host-banner,
+  .card,
+  .card:hover,
+  .card:focus-within,
+  .notice,
+  .summary,
+  .control {
+    box-shadow: inset 0 0 0 2px var(--text);
+  }
+
+  .search,
+  .views,
+  .views button[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 2px var(--text);
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .card,
+  .host-banner,
+  .notice,
+  .search,
+  .views {
+    background: var(--glass-fill-opaque);
+  }
+
+  .masthead .masthead__action,
+  .masthead .install__trigger,
+  .masthead .control > .control__button {
+    background: rgb(var(--coffee));
+  }
+}
+
+@media (forced-colors: active) {
+  .ambient {
+    display: none;
+  }
+
+  .masthead::before {
+    display: none;
+  }
+
+  .toolbar button[aria-pressed="true"] {
+    position: relative;
+  }
+
+  .toolbar button[aria-pressed="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border: 2px solid Highlight;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  .search,
+  .toolbar button,
+  .masthead .masthead__action,
+  .card,
+  .host-banner,
+  .notice,
+  .summary,
+  .control,
+  .status,
+  .card__control,
+  .control__button,
+  .control__field input {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    forced-color-adjust: auto;
+  }
+
+  .status__dot {
+    background: CanvasText;
+  }
+
+  .card__port {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+    color: CanvasText;
+  }
+
+  .status--inactive .status__dot {
+    background: transparent;
+    box-shadow: none;
+    border: 1px solid CanvasText;
+  }
+}
+
+/* ---- Expo Go QR codes -----------------------------------------------------
+ * The QR button sits above the card's stretched link, like the control strip,
+ * so pressing it opens the QR dialog instead of the service.
+ */
+
+.card__qr {
+  position: relative;
+  z-index: 1;
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-start;
+  pointer-events: none;
+}
+
+.card__qr-button {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.25rem;
+  padding: 0.375rem 0.875rem;
+  font-size: 0.875rem;
+}
+
+.grid--tiles .card__qr {
+  justify-content: center;
+}
+
+.grid--tiles .card__qr-button {
+  min-height: 2rem;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.8125rem;
+}
+
+.card:active:where(:has(.card__qr:active)) {
+  transform: none;
+}
+
+.qr__dialog {
+  /* The dialog lives inside .card__qr, which ignores the pointer so taps around
+     the QR button still open the card. Without this, the dialog and its Close
+     button inherited pointer-events: none and taps fell through to the page. */
+  pointer-events: auto;
+  /* iOS Safari only fires click on a tapped backdrop when it is "clickable". */
+  cursor: pointer;
+  width: min(22rem, 100% - 2rem);
+  padding: 0;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.qr__dialog::backdrop {
+  background: rgb(var(--coffee) / 0.56);
+  cursor: pointer;
+}
+
+.qr__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1.5rem 1.25rem 1.25rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.qr__title {
+  margin: 0;
+  font: 500 1.5rem/1.2 "Iowan Old Style", Georgia, serif;
+  letter-spacing: -0.03em;
+}
+
+.qr__hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.9375rem;
+}
+
+.qr__frame {
+  width: min(15rem, 70vw);
+  padding: 0.5rem;
+  border-radius: 1rem;
+  background: #ffffff;
+  box-shadow: 0 4px 16px rgb(var(--shadow-color) / 0.18);
+}
+
+.qr__code {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.qr__url {
+  font-family: "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.875rem;
+  color: var(--text);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.qr__content {
+  cursor: auto;
+}
+
+/* One large, full-width Close button at the bottom: an easy thumb target on a
+   phone, and still a clear, tidy action on a computer. */
+.qr__close {
+  align-self: stretch;
+  width: 100%;
+  min-width: 48px;
+  min-height: 48px;
+  margin-top: 0.25rem;
+  padding: 0.75rem 1.5rem;
+  border-radius: var(--radius-pill);
+  background: rgb(var(--coffee));
+  color: var(--cream);
+  box-shadow: none;
+  font-size: 1.0625rem;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: rgb(var(--coffee) / 0.2);
+}
+
+.qr__close:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .qr__close {
+    border: 2px solid ButtonText;
+  }
+}

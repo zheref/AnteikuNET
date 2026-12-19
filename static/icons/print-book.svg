@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="claret" x2=".9" y2="1">
+      <stop stop-color="#a34d43"/><stop offset="1" stop-color="#552329"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#claret)" d="M0 0h64v64H0z"/>
+  <path d="M14 49V15a5 5 0 0 1 5-5h29v35H19a5 5 0 0 0-5 4Z" fill="#7c302f" stroke="#ffda9d" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M48 45a7 7 0 0 0 0 9H19a4.5 4.5 0 0 1 0-9Z" fill="#ffefd0" stroke="#ffda9d" stroke-width="1.5"/>
+  <path d="M21 11v33m5-28h17m-17 23h17" stroke="#ffda9d" stroke-width="1.6"/>
+  <path fill="#ffda9d" d="M34 20c0 5 3 7 7 8-4 1-7 3-7 8-1-5-3-7-7-8 4-1 6-3 7-8Z"/>
+  <path d="M36 49h6v10l-3-2-3 2z" fill="#ce694e"/>
+</svg>

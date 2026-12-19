@@ -1,0 +1,202 @@
+# The always-on intranet site (ANT#2)
+
+The Mac Studio serves the built site at [https://192.168.1.81/](https://192.168.1.81/).
+One launchd job runs the Node server on port 443 and redirects HTTP visits from port 80.
+
+## Commands
+
+Run from any checkout of this repository that carries `ops/intranet/`, with Node 22.18 or later
+(the commands are TypeScript run by Node's own type stripping; the Mac Studio has Node 24):
+
+| Step | Command |
+|---|---|
+| First install (AC-1) | `pnpm intranet install --source .` (agent scope: serves while the owner is logged in) |
+| Serve from boot with nobody logged in (AC-2) | `pnpm intranet install --scope daemon`, then run the lines it prints once (they need `sudo`) |
+| Update to a newer build (AC-4) | `pnpm intranet deploy <checkout>` (any branch or worktree; `.` for this one) |
+| Deploy an already-built `public/` | `pnpm intranet deploy <checkout> --no-build` |
+| Roll back | `pnpm intranet rollback` (the release before the live one) or `pnpm intranet rollback <release-id>` |
+| Inspect | `pnpm intranet status` |
+| Set the dashboard's sign-in for service control (ANT#9) | `pnpm intranet set-password --user <name>` (prompts twice; `--password-stdin` reads one line) |
+| Remove (AC-6) | `pnpm intranet uninstall` (add `--purge` to delete the deploy directory and logs) |
+| Through nen | `nen shu deploy --repo <checkout> --target mac-studio-lan --run` |
+| Through Hatsu | `hatsu:kagutsuchi` |
+
+Kagutsuchi reads `deploy.defaultTarget` from `nen/workflow.json`. The default is
+`mac-studio-lan`, the private non-production destination in `nen/contract.json`.
+Invoking it on a clean checkout builds that checkout and switches the shared dashboard
+on HTTPS. The localhost preview stays separate. This site builds during deployment,
+so there is no archive identity to verify beforehand. Check the release commit with
+`pnpm intranet status` after deployment.
+
+`deploy` builds the checkout (running `pnpm install --frozen-lockfile` first when it has no
+`node_modules`), copies its `public/` into a new release and switches the site to it. It never
+restarts the server and never needs a reinstall. Re-running `install` is safe (AC-5): it replaces
+the one job under the label `com.anteikunet.intranet` and refreshes the server code. Run `install`
+again after a change to any server module (`server.mts`, `serve.mts`, `api.mts`, `auth.mts`, `control.mts`), or after the Node install that launchd runs
+moves (for example, an nvm upgrade), because the plist records `process.execPath` at install time.
+
+## Installing the dashboard as an app
+
+Open the dashboard in a regular browser window and select **Install app** in the header.
+Chrome and Edge can open a native confirmation prompt. On iPhone or iPad, follow the steps
+in Safari to add the app to the Home Screen. Safari on macOS Sonoma or later uses **File →
+Add to Dock**. An installed app still needs the home network to load live services.
+
+Each device must trust the LAN certificate for the address you open. The Mac Studio uses
+the same IP certificate as Almighty. Use a trusted channel to obtain the public intranet
+CA certificate if your device needs it. Never distribute a private key or bypass warnings.
+
+### Using anteiku.home on the LAN
+
+1. Reserve `192.168.1.81` for the Mac Studio in DHCP. On the DNS resolver offered
+   to LAN clients, add a local A record for `anteiku.home` pointing to that IP.
+   If the router cannot define local records, use a LAN resolver that can and
+   advertise it via DHCP. A hosts-file entry affects only that device.
+2. For HTTPS, issue a server certificate with **both** `IP:192.168.1.81` and
+   `DNS:anteiku.home` in its subject alternative names. Use the existing trusted
+   LAN CA and a dedicated server key and certificate for AnteikuNET to avoid
+   rotating the certificate used by Almighty.
+3. Point the installed job's `https.json` at that pair and refresh the runtime
+   as described below. The exact name is enabled for redirects and the control
+   API only when the certificate explicitly covers it. With the IP-only
+   certificate, `http://anteiku.home/` can still redirect to the HTTPS IP
+   once DNS resolves. Direct HTTPS to the name requires the new certificate.
+4. From a client on the LAN, verify DNS and trust before installing the app.
+
+```sh
+dig +short anteiku.home A
+curl -fsSI http://anteiku.home/
+curl -fsSI https://anteiku.home/apple-touch-icon-180x180.png
+curl -fsS https://anteiku.home/api/control
+```
+
+On iOS, verify the public CA fingerprint through a trusted channel before
+installing it. Only enable full trust for a CA you control or trust to issue
+certificates for other sites too. See [Apple's certificate trust instructions](https://support.apple.com/en-us/102390).
+Confirm Safari opens the address with no warning and shows the coffee icon in
+the Add to Home Screen sheet. The hostname and the IP are separate web origins,
+so a new install at the hostname has its own preferences and login.
+
+### Configuring the boot service
+
+For the installed job serving `current` on port 80, place `https.json` beside `current`
+in the deployment directory. Use an IPv4 address covered by the certificate and absolute
+paths to PEM files outside the releases. Keep the key readable only by the owner.
+
+```json
+{
+  "ip": "192.168.1.81",
+  "cert": "/absolute/path/to/server.crt",
+  "key": "/absolute/path/to/server.key"
+}
+```
+
+The daemon reads this file at startup. When configured, it binds HTTPS on 443 first.
+Port 80 redirects GET and HEAD to the fixed IP or the certificate-backed LAN name
+and rejects other methods. A missing
+configuration keeps the original HTTP-only behavior for other installations. Invalid
+configuration or an unreadable certificate pair stops startup. Explicit `--cert` and
+`--key` arguments still start a single HTTPS listener.
+
+Refresh the runtime with `pnpm intranet install --scope daemon` when upgrading the server.
+After changing the configuration or renewing the certificate, restart the daemon even if
+the plist is unchanged. On this host, coordinate renewal with Almighty and restart both
+services after rotating the shared files. Verify the new certificate on client devices.
+
+```sh
+sudo launchctl kickstart -k system/com.anteikunet.intranet
+pnpm intranet status
+curl -fsSI http://192.168.1.81/
+curl -fsSI https://192.168.1.81/manifest.webmanifest
+curl -fsSI https://192.168.1.81/sw.js
+```
+
+Expect 307 on the HTTP probe and 200 on both HTTPS requests. Static deployments and
+rollbacks preserve the TLS configuration and require no restart.
+
+The worker serves a retry page if a navigation to the dashboard fails. Only that page and
+its icon are cached. Bump the cache version in `static/sw.js` when changing either asset.
+
+## Where things live
+
+| Path | What |
+|---|---|
+| `~/Library/Application Support/AnteikuNET/current` | symlink to the live release; the server's root |
+| `~/Library/Application Support/AnteikuNET/releases/<UTC time>-<commit>/` | one copy of a build per deploy, the last 5 kept (`--keep <n>`) |
+| `~/Library/Application Support/AnteikuNET/releases/<id>.json` | where that build came from (never served) |
+| `~/Library/Application Support/AnteikuNET/runtime/` | the server code launchd runs, copied out of the checkout |
+| `~/Library/Application Support/AnteikuNET/https.json` | optional LAN IP and paths to the TLS certificate and key |
+| `~/Library/Application Support/AnteikuNET/credentials.json` | the dashboard's sign-in for service control: a salted scrypt hash, mode 600 (ANT#9) |
+| `~/Library/LaunchAgents/com.anteikunet.intranet.plist` | the job (agent scope) |
+| `~/Library/Logs/AnteikuNET/server.{out,err}.log` | start-up lines and errors (no per-request log) |
+
+No worktree is load-bearing: deleting or switching any checkout leaves the live site alone.
+
+## Why updates never serve a half-written build (AC-4, SC-2)
+
+A deploy copies the build into `releases/.incoming-<id>`, renames it to `releases/<id>`, then
+renames a fresh symlink over `current`; `rename(2)` replaces it in one step. The server resolves
+`current` once per request, so each request reads either the old release or the new one, and the
+switch needs no restart, so the site is never down during an update.
+
+`pnpm intranet rollback [<release-id>]` makes the same switch back to an earlier release. Use it
+rather than a hand-typed `ln`/`mv`: macOS's `mv` follows a target symlink to a directory, so
+`mv -f current.tmp current` would move the new link into the live release instead of replacing it.
+
+Content-hashed bundles and `/static/` files that miss in the live release are served from the
+other kept releases, newest first, so a page loaded just before a deploy can still load its
+bundles. Each deploy keeps at least the previous release on disk (`--keep`, minimum 2).
+
+## Ports 80 and 443 without root (AS-2, confirmed)
+
+macOS 10.14 and later let a non-root process bind ports below 1024 on all interfaces. On the
+Mac Studio (macOS 27.0), a Node process running as the owner (uid 501) bound ports 80 and 443 and
+answered on the LAN address, so the server never runs as root, in either scope below.
+
+## Scopes: agent (default) and daemon
+
+launchd keeps the job alive in both scopes (`KeepAlive`, `RunAtLoad`). `ThrottleInterval` is 2s,
+so a crashed server is back within the 10 s that AC-3 allows.
+
+- **agent** (`--scope agent`, the default): a LaunchAgent in `gui/<uid>`. It needs no elevation,
+  and it starts when the owner logs in and stops when they log out.
+- **daemon** (`--scope daemon`): a LaunchDaemon in the `system` domain that still runs as the
+  owner (`UserName`), so it starts at boot with nobody logged in (AC-2). `install --scope daemon`
+  never elevates. It stages the plist under `launchd/` in the deploy directory and prints the exact
+  lines to run, including removing the agent so the two never compete for port 80. `uninstall
+  --scope daemon` prints the matching removal lines.
+
+With FileVault on, a cold boot waits at the unlock screen until someone enters a password, and
+no job of either scope runs before that. A restart through `sudo fdesetup authrestart` or an
+unattended macOS update unlocks the disk without a login, and then only the daemon serves.
+
+## Service control (ANT#9)
+
+The server also answers a small JSON API under `/api/` that starts, stops and restarts the LAN
+services on a fixed list, for the signed-in owner only. `docs/Features/ServiceControl.md` has the
+behaviour and the security model. Three things matter for running it:
+
+- **Set a sign-in first.** Until `pnpm intranet set-password --user <name>` has written
+  `credentials.json`, every control action is refused and the page says why. The server reads
+  the file on each request when it changes, so no restart is needed.
+- **New server code needs a restart of the job.** The daemon runs the copy in `runtime/`. After
+  `install --scope daemon` refreshes that copy, it prints only
+  `sudo launchctl kickstart -k system/com.anteikunet.intranet` when the installed plist is
+  already the right one, rather than the full reinstall.
+- **Control works only while the owner is logged in.** The services are per-user launchd agents
+  in `gui/<uid>`, which exists only during the owner's login session. The page says so when it
+  cannot reach that session. There is no helper daemon (ANT#9 OQ-4).
+
+## Firewall
+
+If the macOS application firewall is enabled, allow incoming connections on ports 80 and 443
+for the Node binary named first in the plist's `ProgramArguments`
+(System Settings > Network > Firewall > Options).
+
+## Tests
+
+The tests live in `src/__tests__/intranet/`, inside the tree `tsconfig.json`'s `include` and Jest
+already cover, so this change edits only the top of `tsconfig.json` (`files` and
+`allowImportingTsExtensions`) and stays clear of the lines ANT#1 changes. `.mts` files use
+`jest-preprocess-mts.cjs`, which leaves coverage instrumentation to Jest because babel-jest skips
+that extension.
