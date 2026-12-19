@@ -27,6 +27,8 @@ export interface ServiceCollectionViewProps extends React.PropsWithChildren {
   wan?: boolean
   onWan?(wan: boolean): void
   hrefs: Record<string, string | null>
+  /** Resolved launch URLs (exp://…) for cards that declare one; absent otherwise. */
+  launches?: Record<string, string | null>
   statuses: Record<string, Status>
   lastChecked: Date | null
   /** Service control (ANT#9); without it the collection is view-only. */
@@ -60,6 +62,7 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
   wan = false,
   onWan = () => {},
   hrefs,
+  launches = {},
   statuses,
   lastChecked,
   control,
@@ -172,6 +175,7 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
                   key={service.id}
                   service={service}
                   href={hrefs[service.id] ?? null}
+                  launchHref={wan ? null : launches[service.id] ?? null}
                   status={service.active ? (statuses[service.id] ?? "checking") : "inactive"}
                   index={index++}
                   controls={wan ? undefined : controlsFor(control, service)}
@@ -200,6 +204,10 @@ const ServiceCollection: React.FC<ServiceCollectionProps> = ({ services, interva
   const hrefs = React.useMemo(() => Object.fromEntries(catalog.map(s =>
     [s.id, s.active && s.address ? resolveAddress(s.address, host) : null],
   )), [catalog, host])
+  // Launch links (Expo Go's exp://) share the address host but never feed the reachability probes.
+  const launches = React.useMemo(() => Object.fromEntries(services.flatMap(s =>
+    s.active && s.launch ? [[s.id, resolveAddress(s.launch, host)]] : [],
+  )), [services, host])
   // Only active entries are status-checked; an inactive one is never fetched.
   const targets = React.useMemo(() => catalog.filter(s => s.active).map(s => ({
     id: s.id,
@@ -226,6 +234,7 @@ const ServiceCollection: React.FC<ServiceCollectionProps> = ({ services, interva
       wan={wan}
       onWan={setWan}
       hrefs={hrefs}
+      launches={launches}
       statuses={statuses}
       lastChecked={lastChecked}
       control={control}

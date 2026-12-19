@@ -23,6 +23,7 @@
       "name": "GymKai (Expo Go)",
       "icon": "/icons/gymkai.svg",
       "address": "http://{host}:8082/",
+      "launch": "exp://{host}:8082",
       "description": "Open in Expo Go on your phone",
       "group": "Native",
       "descriptionEs": "Ábrela con Expo Go en tu celular"
@@ -58,6 +59,7 @@
       "name": "Ztyle (Expo Go)",
       "icon": "/icons/ztyle.svg",
       "address": "http://{host}:8083/",
+      "launch": "exp://{host}:8083",
       "description": "Open in Expo Go on your phone",
       "group": "Native",
       "descriptionEs": "Ábrela con Expo Go en tu celular"

@@ -3,6 +3,7 @@ import { useLanguage } from "./Language"
 import { spanishControlMessage, ACTION_LABEL, AgentState, CONTROL_ACTIONS, ControlAction } from "../lib/control"
 import { isImageIcon, portLabel, Service, shownAddress } from "../lib/services"
 import StatusPill, { CardStatus } from "./StatusPill"
+import QrDialog from "./QrDialog"
 
 /** Start, Stop and Restart for a card the owner may control (ANT#9); absent when signed out. */
 export interface CardControls {
@@ -25,6 +26,12 @@ export interface ServiceCardProps {
   status: CardStatus
   index: number
   controls?: CardControls
+  /**
+   * The service's launch URL with {host} resolved (e.g. exp://192.168.1.81:8083),
+   * or null/absent when it has none. When present, the card opens this instead
+   * of the HTTP address; reachability still probes the HTTP address.
+   */
+  launchHref?: string | null
 }
 
 /**
@@ -32,11 +39,20 @@ export interface ServiceCardProps {
  * stretched over the whole card, so selecting anywhere opens the service.
  * An inactive entry (not served yet) is listed with no link.
  */
-const ServiceCard: React.FC<ServiceCardProps> = ({ service, href, status, index, controls }) => {
+const ServiceCard: React.FC<ServiceCardProps> = ({ service, href, status, index, controls, launchHref }) => {
   const { t } = useLanguage()
+  const qrButton = React.useRef<HTMLButtonElement>(null)
+  const [qrOpen, setQrOpen] = React.useState(false)
+  const closeQr = React.useCallback(() => {
+    setQrOpen(false)
+    qrButton.current?.focus()
+  }, [])
   const port = t(portLabel(service), service.port === null ? "Sin puerto web" : `Puerto ${service.port}`)
   const shown = shownAddress(service, href)
-  const link = service.active ? href : null
+  // A launch link only replaces a link the card would already have.
+  const launch = service.active && href && launchHref ? launchHref : null
+  const link = service.active ? (launch ?? href) : null
+  const expoUrl = launch && /^exp:\/\//i.test(launch) ? launch : null
   const shownStatus: CardStatus = service.active ? status : "inactive"
   return (
     <li
@@ -84,6 +100,25 @@ const ServiceCard: React.FC<ServiceCardProps> = ({ service, href, status, index,
         </p>
         <StatusPill status={shownStatus} />
       </div>
+      {expoUrl ? (
+        <div className="card__qr">
+          <button
+            type="button"
+            className="card__control card__qr-button"
+            ref={qrButton}
+            aria-label={t(`Show QR code for ${service.name}`, `Mostrar código QR de ${service.name}`)}
+            aria-haspopup="dialog"
+            onClick={() => setQrOpen(true)}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z" />
+            </svg>
+            <span>{t("QR", "Código QR")}</span>
+          </button>
+          {qrOpen ? <QrDialog id={`qr-${service.id}`} serviceName={service.name} url={expoUrl} onClose={closeQr} /> : null}
+        </div>
+      ) : null}
       {controls && service.active ? (
         <div className="card__controls" role="group" aria-label={`${t("Control", "Administrar")} ${service.name}`}>
           {CONTROL_ACTIONS.map(action => {

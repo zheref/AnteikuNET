@@ -1758,3 +1758,96 @@ body {
     border: 1px solid CanvasText;
   }
 }
+
+/* ---- Expo Go QR codes -----------------------------------------------------
+ * The QR button sits above the card's stretched link, like the control strip,
+ * so pressing it opens the QR dialog instead of the service.
+ */
+
+.card__qr {
+  position: relative;
+  z-index: 1;
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-start;
+  pointer-events: none;
+}
+
+.card__qr-button {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.25rem;
+  padding: 0.375rem 0.875rem;
+  font-size: 0.875rem;
+}
+
+.grid--tiles .card__qr {
+  justify-content: center;
+}
+
+.grid--tiles .card__qr-button {
+  min-height: 2rem;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.8125rem;
+}
+
+.card:active:where(:has(.card__qr:active)) {
+  transform: none;
+}
+
+.qr__dialog {
+  width: min(22rem, 100% - 2rem);
+  padding: 0;
+  max-height: calc(100% - 2rem);
+  overscroll-behavior: contain;
+}
+
+.qr__dialog::backdrop {
+  background: rgb(var(--coffee) / 0.56);
+}
+
+.qr__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1.5rem 1.25rem 1.25rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.qr__title {
+  margin: 0;
+  font: 500 1.5rem/1.2 "Iowan Old Style", Georgia, serif;
+  letter-spacing: -0.03em;
+}
+
+.qr__hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.9375rem;
+}
+
+.qr__frame {
+  width: min(15rem, 70vw);
+  padding: 0.5rem;
+  border-radius: 1rem;
+  background: #ffffff;
+  box-shadow: 0 4px 16px rgb(var(--shadow-color) / 0.18);
+}
+
+.qr__code {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.qr__url {
+  font-family: "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.875rem;
+  color: var(--text);
+  -webkit-user-select: text;
+  user-select: text;
+}

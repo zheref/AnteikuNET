@@ -19,6 +19,12 @@ export interface Service {
   address: string | null
   description: string
   descriptionEs?: string
+  /**
+   * Optional URL the card opens instead of its address, e.g. "exp://{host}:8083"
+   * so Expo Go opens directly. May contain {host}. The address stays the HTTP
+   * URL used for the port and the reachability check.
+   */
+  launch?: string
   wan?: string
   group?: string
   /**
@@ -68,6 +74,20 @@ function isValidAddress(address: string): boolean {
   }
 }
 
+const LAUNCH_SCHEMES = ["exp:", "http:", "https:"]
+
+/** True when a launch URL uses an allowed scheme and parses once {host} stands for a real host. */
+export function isValidLaunch(launch: string): boolean {
+  if (launch.trim() === "" || /\s/.test(launch)) return false
+  if (!/^(exp|https?):\/\//i.test(launch)) return false
+  try {
+    const url = new URL(launch.split(HOST_TOKEN).join("example.invalid"))
+    return LAUNCH_SCHEMES.includes(url.protocol.toLowerCase()) && url.hostname !== ""
+  } catch {
+    return false
+  }
+}
+
 /** Validate the raw data file and return typed services, in file order. */
 export function parseServices(raw: unknown): Service[] {
   if (!isRecord(raw) || !Array.isArray(raw.services)) {
@@ -98,6 +118,22 @@ export function parseServices(raw: unknown): Service[] {
       if (typeof wan !== "string" || !wan.startsWith("https://") || !isValidAddress(wan) ||
           wan.includes(HOST_TOKEN) || new URL(wan).username || new URL(wan).password) {
         throw new Error(`services[${index}].wan must be a public HTTPS URL`)
+      }
+    }
+    let launch: string | undefined
+    if (entry.launch !== undefined) {
+      if (typeof entry.launch !== "string" || entry.launch.trim() === "") {
+        throw new Error(`services[${index}].launch must be a non-empty string when present`)
+      }
+      launch = entry.launch
+      if (/\s/.test(launch)) {
+        throw new Error(`services[${index}].launch is not a valid URL`)
+      }
+      if (!/^(exp|https?):\/\//i.test(launch)) {
+        throw new Error(`services[${index}].launch must start with exp://, http:// or https://`)
+      }
+      if (!isValidLaunch(launch)) {
+        throw new Error(`services[${index}].launch is not a valid URL`)
       }
     }
     const active = entry.active !== false
@@ -142,6 +178,7 @@ export function parseServices(raw: unknown): Service[] {
       description: (entry.description as string).trim(),
       ...(typeof entry.descriptionEs === "string" ? { descriptionEs: entry.descriptionEs.trim() } : {}),
       ...(typeof entry.wan === "string" ? { wan: entry.wan } : {}),
+      ...(launch !== undefined ? { launch } : {}),
       ...(typeof entry.group === "string" ? { group: entry.group.trim() } : {}),
       port,
       active,
