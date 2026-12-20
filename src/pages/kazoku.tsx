@@ -2,6 +2,7 @@ import * as React from "react"
 import type { HeadFC } from "gatsby"
 import type { Board, Item, Kind } from "../../ops/intranet/household.mts"
 import { localKazokuPreview, openStudioFromDev, studioKazoku } from "../lib/kazokuPreview"
+import CalendarSharing from "../components/CalendarSharing"
 import FamilyAdmin from "../components/FamilyAdmin"
 import ShoppingList from "../components/ShoppingList"
 import Layout from "../components/Layout"
@@ -80,12 +81,12 @@ function useBoard() {
       clear()
     }
   }, [refresh])
-  // An owner sign-in or profile link can supersede a guest/member poll already in flight.
-  const accountChanged = () => void refresh(undefined, "", undefined, true)
-  return { board, error, busy, refresh, accountChanged }
+  // A sign-in, profile link or calendar change can supersede an in-flight poll.
+  const reloadBoard = () => void refresh(undefined, "", undefined, true)
+  return { board, error, busy, refresh, reloadBoard }
 }
 
-function Section({ kind, board, submit }: { kind: Kind; board: Board; submit: Submit }) {
+function Section({ kind, board, submit, children }: { kind: Kind; board: Board; submit: Submit; children?: React.ReactNode }) {
   const { locale, t } = useLanguage()
   const [draft, setDraft] = React.useState<Draft>()
   const [history, setHistory] = React.useState(false)
@@ -123,15 +124,7 @@ function Section({ kind, board, submit }: { kind: Kind; board: Board; submit: Su
       {event && board.synced && <div className="k-sync">
         <span aria-hidden="true">↻ </span>Apple Calendar · {t("Synced", "Sincronizado")} {new Date(board.synced).toLocaleTimeString(locale, { timeStyle: "short", timeZone: board.zone })}
       </div>}
-      {event && board.ownerSource && <div className="k-calendar-picker">
-        <a href="anteikunet-kazoku://choose-calendars" aria-describedby="calendar-picker-hint">
-          {t("Choose calendars", "Elegir calendarios")}<span aria-hidden="true">↗</span>
-        </a>
-        <small id="calendar-picker-hint">{t(
-          "Use this link on the Mac Studio. It opens the app on this device. You can also select ☕ Kazoku → Choose calendars… in the menu bar.",
-          "Usa este enlace en el Mac Studio. Abre la app en este dispositivo. También puedes seleccionar ☕ Kazoku → Elegir calendarios… en la barra de menús."
-        )}</small>
-      </div>}
+      {children}
       {user && !draft && <button className="k-add" onClick={() => setDraft({ kind })}>+ {add}</button>}
       {draft && <HouseholdForm draft={draft} board={board} close={() => setDraft(undefined)}
         submit={async (body, invalid) => {
@@ -182,7 +175,7 @@ function Section({ kind, board, submit }: { kind: Kind; board: Board; submit: Su
 
 function Hub() {
   const { t } = useLanguage()
-  const { board, busy, error, refresh, accountChanged } = useBoard()
+  const { board, busy, error, refresh, reloadBoard } = useBoard()
   const demo = localKazokuPreview() && board?.preview === true
   const submit: Submit = (body, invalid) => refresh(body, board?.csrf, invalid)
   return <div className="kazoku">
@@ -203,7 +196,7 @@ function Hub() {
         <div><strong>{board.user || t("Home network", "Red de casa")}</strong>
           {board.ownerSource && <span className="k-owner">{t("Owner", "Propietario")}</span>}
           <div>{t("Home time", "Hora de casa")} · {board.zone}</div></div>
-        <FamilyAdmin preview={demo} ownerActive={!!board.ownerSource} changed={accountChanged} />
+        <FamilyAdmin preview={demo} ownerActive={!!board.ownerSource} changed={reloadBoard} />
         {board.user || demo ? <button className={demo ? undefined : "k-signout"} onClick={() => submit({ action: "logout" })}>
           {demo ? t("Reset demo", "Reiniciar demo")
             : board.ownerSource === "services" ? t("Sign out of Kazoku & Services", "Cerrar sesión en Kazoku y Servicios")
@@ -223,7 +216,9 @@ function Hub() {
         "Usa tu cuenta familiar o la cuenta del propietario de AnteikuNET para abrir el tablero.")}</p>}
       {/* A new session can reuse the same name. Drop its predecessor’s drafts but keep Admin open. */}
       <div className="k-grid" key={`${board.ownerSource ?? "member"}:${board.user}:${board.csrf}`}>
-        <Section board={board} kind="event" submit={submit} />
+        <Section board={board} kind="event" submit={submit}>
+          {board.ownerSource && <CalendarSharing csrf={board.csrf} changed={reloadBoard} />}
+        </Section>
         {board.user && <div className="k-stack">
           <Section board={board} kind="task" submit={submit} />
           <ShoppingList board={board} submit={submit} />

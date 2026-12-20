@@ -61,6 +61,13 @@ struct SnapshotFile {
         let snapshot = Snapshot(timestamp: Int64(now.timeIntervalSince1970 * 1000), events: entries)
         let data = try JSONEncoder().encode(snapshot)
         guard data.count <= 2_000_000 && entries.count <= 5000 else { throw CocoaError(.fileWriteOutOfSpace) }
+        try ensurePrivateDirectory()
+        let manager = FileManager.default
+        try data.write(to: url, options: .atomic)
+        try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+
+    func ensurePrivateDirectory() throws {
         let directory = url.deletingLastPathComponent()
         let manager = FileManager.default
         try manager.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -68,8 +75,6 @@ struct SnapshotFile {
         guard attrs[.type] as? FileAttributeType == .typeDirectory,
               attrs[.ownerAccountID] as? UInt32 == getuid(),
               attrs[.posixPermissions] as? Int == 0o700 else { throw CocoaError(.fileWriteNoPermission) }
-        try data.write(to: url, options: .atomic)
-        try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 
     func clear() throws {

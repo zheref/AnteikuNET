@@ -1,4 +1,5 @@
-import { constants, closeSync, fstatSync, openSync, readFileSync } from "node:fs"
+import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync } from "node:fs"
+import { createConnection } from "node:net"
 import { join } from "node:path"
 import { wallTime, type Item } from "./household.mts"
 
@@ -33,5 +34,96 @@ export function readMirror(base: string, now = Date.now()): Mirror | null {
     return null
   } finally {
     if (fd !== undefined) closeSync(fd)
+  }
+}
+
+export interface CalendarPickerState {
+  revision: string
+  calendars: { id: number; label: string; selected: boolean }[]
+  missing: number
+  sharing: boolean
+  authorized: boolean
+  synced: boolean
+}
+
+const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
+const MAX_CALENDARS = 500
+
+// The browser refers only to positions in a specific picker revision. Never
+// forward arbitrary fields (including credentials or native calendar IDs).
+function command(body: Record<string, unknown>) {
+  const { action, revision, ids } = body
+  const fields = Object.keys(body).length
+  if (action === "list" && fields === 1) return { action }
+  if (typeof revision !== "string" || !UUID.test(revision)) return null
+  if (action === "stop" && fields === 2) return { action, revision }
+  if (action === "share" && fields === 3 && Array.isArray(ids) &&
+      ids.length > 0 && ids.length <= MAX_CALENDARS && new Set(ids).size === ids.length &&
+      ids.every(id => Number.isInteger(id) && id >= 0 && id < MAX_CALENDARS)) return { action, revision, ids }
+  return null
+}
+
+const failed = { status: 503, body: { error: "failed" } }
+const offline = { status: 503, body: { error: "offline" } }
+
+function pickerReply(bytes: Buffer) {
+  if (!bytes.length || bytes.indexOf(10) !== bytes.length - 1) return failed
+  try {
+    const { error, revision, calendars, missing, sharing, authorized, synced } =
+      JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
+    if (error !== undefined) {
+      if (error === "stale") return { status: 409, body: { error } }
+      if (error === "invalid") return { status: 422, body: { error } }
+      if (error === "permission" || error === "busy") return { status: 503, body: { error } }
+      return failed
+    }
+    if (typeof revision !== "string" || !UUID.test(revision) || !Array.isArray(calendars) ||
+        calendars.length > MAX_CALENDARS || !Number.isSafeInteger(missing) || missing < 0 ||
+        typeof sharing !== "boolean" || typeof authorized !== "boolean" || typeof synced !== "boolean") return failed
+    const rows = calendars.map(({ id, label, selected }, index) => {
+      if (id !== index || typeof label !== "string" || !label || label.length > 512 ||
+          typeof selected !== "boolean") throw new Error("Invalid calendar")
+      return { id, label, selected }
+    })
+    const body: CalendarPickerState = { revision, calendars: rows, missing, sharing, authorized, synced }
+    return { status: 200, body }
+  } catch {
+    return failed
+  }
+}
+
+// One bounded exchange with the running Studio companion. Use lstat to reject
+// symlinks and refuse paths that would be truncated by macOS sockaddr_un.
+export async function calendarPicker(base: string, body: Record<string, unknown>) {
+  const request = command(body)
+  if (!request) return { status: 422, body: { error: "invalid" } }
+  const dir = join(base, "kazoku")
+  const path = join(dir, "calendar.sock")
+  try {
+    const folder = lstatSync(dir)
+    const uid = process.getuid?.()
+    if (!folder.isDirectory() || folder.uid !== uid || (folder.mode & 0o7777) !== 0o700 ||
+        Buffer.byteLength(path) >= 104) return offline
+    const endpoint = lstatSync(path)
+    if (!endpoint.isSocket() || endpoint.uid !== uid || (endpoint.mode & 0o7777) !== 0o600) return offline
+
+    const socket = createConnection({ path })
+    const timer = setTimeout(() => socket.destroy(new Error("Calendar timeout")), 4000)
+    try {
+      socket.write(JSON.stringify(request) + "\n")
+      const chunks: Buffer[] = []
+      let size = 0
+      for await (const chunk of socket) {
+        size += chunk.length
+        if (size > 2_000_000) return failed
+        chunks.push(chunk)
+      }
+      return pickerReply(Buffer.concat(chunks))
+    } finally {
+      clearTimeout(timer)
+      socket.destroy()
+    }
+  } catch {
+    return offline
   }
 }

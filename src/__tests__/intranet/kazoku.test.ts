@@ -1,6 +1,8 @@
 /** @jest-environment node */
-import { chmodSync, readFileSync, statSync, writeFileSync } from "node:fs"
+import { once } from "node:events"
+import { chmodSync, readFileSync, renameSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import type { IncomingMessage, ServerResponse } from "node:http"
+import { createServer } from "node:net"
 import { join } from "node:path"
 import { Readable } from "node:stream"
 import { TLSSocket } from "node:tls"
@@ -402,6 +404,7 @@ async function ownerClients() {
   return {
     file, login, close: api.close, family: client(api), admin: client(api, "/api/kazoku/admin"),
     service: client({ handle }, "/api/session"), status: client({ handle }, "/api/control"),
+    picker: client(api, "/api/kazoku/calendars"), counts: client(api, "/api/kazoku/counts"),
   }
 }
 
@@ -551,4 +554,156 @@ test("stale admin forms cannot delete a different account that acquired the same
     expect(db.members()).toEqual(["Home owner", "Lisa", "Luz"])
     expect(db.items("Luz")).toEqual([expect.objectContaining({ owner: "Luz", title: event.title })])
   } finally { close() }
+})
+
+const revision = "003EC2FA-E2E0-4A54-AC88-41BCB6B977AE"
+const list = { action: "list" }
+const share = { action: "share", revision, ids: [0] }
+const stop = { action: "stop", revision }
+const row = { id: 0, label: "Local · 家族", selected: true }
+const pickerState = { revision, calendars: [row], missing: 0, sharing: true, authorized: true, synced: true }
+
+async function withCompanion(check: (helper: {
+  path: string; requests: string[]; received: Promise<void>; reply: (body: string | null) => void
+}, clients: Awaited<ReturnType<typeof ownerClients>>) => Promise<void>) {
+  const path = join(base, "kazoku", "calendar.sock")
+  const clients = await ownerClients()
+  const requests: string[] = []
+  const received = Promise.withResolvers<void>()
+  let response: string | null = JSON.stringify({
+    ...pickerState, calendars: [{ ...row, nativeId: "private" }], path: "private",
+  }) + "\n"
+  const server = createServer(socket => {
+    let request = ""
+    socket.on("error", () => {}) // the client can close early on oversized replies
+    socket.on("data", chunk => {
+      request += chunk
+      if (request.endsWith("\n")) {
+        requests.push(request)
+        received.resolve()
+        if (response !== null) socket.end(response)
+      }
+    })
+  })
+  try {
+    server.listen(path)
+    await once(server, "listening")
+    chmodSync(path, 0o600)
+    await check({ path, requests, received: received.promise, reply: value => { response = value } }, clients)
+  } finally {
+    clients.close()
+    await new Promise<void>(resolve => server.close(() => resolve()))
+  }
+}
+
+test("only home HTTPS POSTs with an active owner board and its own CSRF can list or change calendars", async () => {
+  await withCompanion(async ({ requests }, { family, picker, login, service, counts, file }) => {
+    expect((await picker()).status).toBe(405)
+    expect((await picker(login)).status).toBe(401)
+    await db.setMember(login.user, password)
+    const member = await family({ ...login, password })
+    const direct = await family(login)
+    const auth = { cookie: direct.header, "x-csrf-token": direct.board.csrf }
+    for (const action of [list, share, stop]) {
+      expect((await picker(action)).status).toBe(401)
+      expect((await picker(action, { cookie: member.header, "x-csrf-token": member.board.csrf })).status).toBe(401)
+      expect((await picker(action, { cookie: direct.header })).status).toBe(403)
+      expect((await picker(action, { ...auth, "x-csrf-token": member.board.csrf })).status).toBe(403)
+    }
+    for (const headers of [{ origin: undefined }, { origin: "https://example.com" }, { "x-forwarded-for": STUDIO }]) {
+      expect((await picker(list, { ...auth, ...headers })).status).toBe(403)
+    }
+    expect((await picker(login, auth)).status).toBe(422)
+    expect((await counts(undefined, auth)).board).toEqual({ events: 0, tasks: 0, notices: 0 })
+    expect((await family(undefined, auth)).board.calendars).toBeUndefined()
+    const signed = await service(login)
+    const cookie = signed.cookies[0].split(";")[0]
+    expect((await picker(list, { cookie, "x-csrf-token": signed.board.csrf })).status).toBe(403)
+    const board = await family(undefined, { cookie })
+    const delegated = { cookie, "x-csrf-token": board.board.csrf }
+    expect(requests).toHaveLength(0)
+    expect(await picker(list, auth)).toMatchObject({ status: 200 })
+    expect((await picker(share, auth)).board).toEqual(pickerState)
+    expect((await picker(stop, delegated)).board).toEqual(pickerState)
+    await service(undefined, { cookie }, "DELETE")
+    expect((await picker(list, delegated)).status).toBe(401)
+    await writeCredentials(file, login.user, login.password)
+    expect((await picker(share, auth)).status).toBe(401)
+    expect(requests).toEqual([list, share, stop].map(body => JSON.stringify(body) + "\n"))
+  })
+})
+
+test("calendar commands require an exact shape and return only validated helper data", async () => {
+  await withCompanion(async ({ requests, reply }, { family, picker, login }) => {
+    const signed = await family(login)
+    const auth = { cookie: signed.header, "x-csrf-token": signed.board.csrf }
+    for (const invalid of [{}, { ...list, path: "/tmp" }, { ...stop, revision: "bad" }, { ...stop, ids: [] },
+      { action: "share", ids: [0] }, ...[[], [0, 0], [-1], [0.5], ["0"], [500], null].map(ids => ({ ...share, ids }))]) {
+      expect(await picker(invalid, auth)).toMatchObject({ status: 422, board: { error: "invalid" } })
+    }
+    expect((await picker({ ...list, data: "a".repeat(4096) }, auth)).status).toBe(413)
+    expect(requests).toHaveLength(0)
+    for (const [error, status] of Object.entries({ stale: 409, invalid: 422, busy: 503, permission: 503, failed: 503 })) {
+      reply(JSON.stringify({ error, detail: "private" }) + "\n")
+      const response = await picker(share, auth)
+      expect(response.status).toBe(status)
+      expect(response.board).toEqual({ error })
+    }
+    for (const bad of [{ error: "private" }, { ...pickerState, revision: 1 }, { ...pickerState, missing: -1 },
+      { ...pickerState, synced: "true" }, { ...pickerState, calendars: [{ ...row, id: 1 }] },
+      { ...pickerState, calendars: [{ ...row, label: "a".repeat(513) }] }, { ...pickerState, calendars: Array(501).fill(row) }]) {
+      reply(JSON.stringify(bad) + "\n")
+      expect(await picker(list, auth)).toMatchObject({ status: 503, board: { error: "failed" } })
+    }
+    for (const malformed of ["bad\n", JSON.stringify(pickerState), JSON.stringify(pickerState) + "\n\n",
+      JSON.stringify({ ...pickerState, extra: "x".repeat(2_000_000) }) + "\n"]) {
+      reply(malformed)
+      expect(await picker(list, auth)).toMatchObject({ status: 503, board: { error: "failed" } })
+    }
+  })
+})
+
+test("the calendar picker refuses broad permissions and symlinks before connecting", async () => {
+  await withCompanion(async ({ path, requests }, { family, picker, login }) => {
+    const signed = await family(login)
+    const auth = { cookie: signed.header, "x-csrf-token": signed.board.csrf }
+    const unavailable = async () => expect(await picker(list, auth)).toMatchObject({ status: 503, board: { error: "offline" } })
+    const dir = join(base, "kazoku")
+    chmodSync(dir, 0o755)
+    await unavailable()
+    chmodSync(dir, 0o700)
+    chmodSync(path, 0o666)
+    await unavailable()
+    chmodSync(path, 0o600)
+    renameSync(path, path + ".real")
+    await unavailable()
+    symlinkSync(path + ".real", path)
+    await unavailable()
+    renameSync(path + ".real", path)
+    renameSync(dir, dir + ".real")
+    symlinkSync(dir + ".real", dir)
+    await unavailable()
+    expect(requests).toHaveLength(0)
+  })
+})
+
+test("a stalled helper times out, refuses overlapping changes and releases the picker", async () => {
+  await withCompanion(async ({ requests, reply, received }, { family, picker, login }) => {
+    const signed = await family(login)
+    const auth = { cookie: signed.header, "x-csrf-token": signed.board.csrf }
+    reply(null)
+    jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate"] })
+    try {
+      const stalled = picker(list, auth)
+      await received
+      expect(await picker(share, auth)).toMatchObject({ status: 503, board: { error: "busy" } })
+      jest.advanceTimersByTime(4000)
+      expect(await stalled).toMatchObject({ status: 503, board: { error: "offline" } })
+    } finally {
+      jest.useRealTimers()
+    }
+    reply(JSON.stringify(pickerState) + "\n")
+    expect((await picker(list, auth)).board).toEqual(pickerState)
+    expect(requests).toHaveLength(2)
+  })
 })

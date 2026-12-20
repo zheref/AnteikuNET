@@ -1,45 +1,6 @@
 import AppKit
 import EventKit
 
-struct CalendarLaunch {
-    private enum Phase { case starting, rejected, paused, ready }
-    private var phase = Phase.starting
-    private var choosing = false
-    var rejected: Bool { phase == .rejected }
-    var canSync: Bool { phase == .ready }
-    // AppKit can deliver URLs before launch completes. nil means a normal app launch.
-    private var initialRequest: Bool?
-
-    mutating func open(_ urls: [URL]) -> Bool {
-        let requested = urls.contains { $0.absoluteString == "anteikunet-kazoku://choose-calendars" }
-        if phase != .starting { return !rejected && requested }
-        initialRequest = requested || initialRequest == true
-        return false
-    }
-
-    mutating func finishLaunching(needsPicker: Bool) -> Bool {
-        guard phase == .starting else { return false }
-        if let requested = initialRequest {
-            phase = requested ? .paused : .rejected
-            return requested
-        }
-        phase = .ready
-        return needsPicker
-    }
-
-    mutating func beginChoosing() -> Bool {
-        guard !choosing, phase == .ready || phase == .paused else { return false }
-        choosing = true
-        return true
-    }
-
-    mutating func confirmShare() {
-        if choosing { phase = .ready }
-    }
-
-    mutating func endChoosing() { choosing = false }
-}
-
 @MainActor
 final class CalendarPicker: NSObject {
     private final class ListView: NSView {
@@ -112,6 +73,9 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
     private var selection: [String] { CalendarSelection.load(from: defaults) }
     private var authorized: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
     private var launch = CalendarLaunch()
+    private var socket: CalendarSocket?
+    private let control = CalendarControl()
+    private var synced = false
     private var timer: Timer?
     private var note = ""
     private var spanish: Bool { Locale.preferredLanguages.first?.hasPrefix("es") == true }
@@ -122,14 +86,25 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let showChooser = launch.finishLaunching(needsPicker: selection.isEmpty || !authorized)
+        let showChooser = launch.finishLaunching()
         guard !launch.rejected else {
             NSApp.terminate(nil)
             return
         }
         status.button?.title = "☕ Kazoku"
+        socket = try? CalendarSocket(snapshot: snapshot) { [weak self] data in
+            guard let self, !self.launch.choosing else { return CalendarControl.error("busy") }
+            return self.control.respond(data, read: self.state, apply: self.apply)
+        }
         if launch.canSync {
             update()
+            // Normal login never blocks the phone picker on a native modal.
+            let permission = EKEventStore.authorizationStatus(for: .event)
+            if permission == .notDetermined || permission == .writeOnly {
+                store.requestFullAccessToEvents { _, _ in
+                    Task { @MainActor in self.update() }
+                }
+            }
         } else {
             note = t("Sharing paused · choose calendars and click Share",
                      "En pausa · elige calendarios y pulsa Compartir")
@@ -149,6 +124,10 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
     private func menu() {
         let menu = NSMenu()
         menu.addItem(withTitle: note, action: nil, keyEquivalent: "")
+        if socket == nil {
+            menu.addItem(withTitle: t("Dashboard picker unavailable", "Selector web no disponible"),
+                         action: nil, keyEquivalent: "")
+        }
         for (label, action) in [
             (t("Choose calendars…", "Elegir calendarios…"), #selector(choose)),
             (t("Sync now", "Sincronizar ahora"), #selector(update)),
@@ -183,20 +162,46 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
             alert.runModal()
             return
         }
-        let rows = store.calendars(for: .event).map {
-            let account = $0.source?.title ?? t("Unknown account", "Cuenta desconocida")
-            return (id: $0.calendarIdentifier, label: account + " · " + $0.title)
-        }
+        let rows = calendarRows().map { (id: $0.id, label: $0.label) }
         let picker = CalendarPicker(rows: rows, selected: selection, spanish: spanish)
         guard picker.alert.runModal() == .alertFirstButtonReturn, !picker.selectedIDs.isEmpty else { return }
-        CalendarSelection.save(picker.selectedIDs, to: defaults)
+        share(picker.selectedIDs)
+    }
+
+    private func calendarRows() -> [CalendarRow] {
+        store.calendars(for: .event).map {
+            let account = $0.source?.title ?? t("Unknown account", "Cuenta desconocida")
+            return CalendarRow(id: $0.calendarIdentifier, label: account + " · " + $0.title)
+        }.sorted { $0.label == $1.label ? $0.id < $1.id : $0.label < $1.label }
+    }
+
+    private func state() -> (CalendarCatalog, Bool) {
+        let allowed = authorized
+        let catalog = CalendarCatalog(rows: allowed ? calendarRows() : [], selection: selection,
+                                      authorized: allowed, enabled: launch.canSync)
+        return (catalog, synced)
+    }
+
+    private func apply(_ ids: [String]) -> Bool {
+        if ids.isEmpty { return stopSharing(warn: false) }
+        guard authorized, launch.beginChoosing() else { return false }
+        defer { launch.endChoosing() }
+        share(ids)
+        return true
+    }
+
+    private func share(_ ids: [String]) {
+        CalendarSelection.save(ids, to: defaults)
         launch.confirmShare()
         update()
     }
 
-    private func clear(warn: Bool = false) {
+    @discardableResult
+    private func clear(warn: Bool = false) -> Bool {
+        synced = false
         do {
             try snapshot.clear()
+            return true
         } catch {
             note = t("Could not remove calendar copy · visible for up to 5 min",
                      "No se pudo borrar la copia · visible hasta 5 min")
@@ -208,16 +213,20 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
                     "La familia podría seguir viendo los eventos hasta cinco minutos. Vuelve a elegir Dejar de compartir.")
                 alert.runModal()
             }
+            return false
         }
     }
-    @objc private func stop() {
+    @objc private func stop() { _ = stopSharing(warn: true) }
+    private func stopSharing(warn: Bool) -> Bool {
         CalendarSelection.clear(from: defaults)
         note = t("Sharing off · choose calendars", "Sin compartir · elige calendarios")
-        clear(warn: true)
+        let removed = clear(warn: warn)
         menu()
+        return removed
     }
     @objc private func quit() { NSApp.terminate(nil) }
     func applicationWillTerminate(_ notification: Notification) {
+        socket = nil
         if !launch.rejected { clear(warn: true) }
     }
 
@@ -252,6 +261,7 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
         }.sorted { $0.start < $1.start }
         do {
             try snapshot.write(entries, now: now)
+            synced = true
             note = t("Synced", "Sincronizado") + " · " + now.formatted(date: .omitted, time: .shortened)
             if calendars.count < ids.count {
                 note += " · \(calendars.count)/\(ids.count)" + t(" calendars available", " calendarios disponibles")

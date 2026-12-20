@@ -46,7 +46,7 @@ struct SnapshotTests {
         print("PASS · calendar selection, legacy preferences, missing calendars and stop")
     }
 
-    static func main() throws {
+    static func main() async throws {
         umask(0o077)
         testCalendarSelection()
         let manager = FileManager.default
@@ -99,5 +99,6 @@ struct SnapshotTests {
             precondition(manager.fileExists(atPath: file.url.path))
         }
         print("PASS · event filtering, private snapshot, replacement, removal and cleanup errors")
+        try await CalendarControlTests.run()
     }
 }

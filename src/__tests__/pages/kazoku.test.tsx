@@ -61,24 +61,11 @@ test("visitors can sign in and out, using local requests without saved board dat
   expect(screen.getByText("Iniciar sesión")).toBeVisible()
 })
 
-test.each(["services", "owner"])("the %s owner can open the local calendar picker in either language", async ownerSource => {
-  reply({ ...member, ownerSource })
-  render(<Kazoku />)
-  const calendar = await screen.findByRole("region", { name: "Calendar" })
-  const picker = within(calendar).getByRole("link", { name: "Choose calendars" })
-  expect(picker).toHaveAttribute("href", "anteikunet-kazoku://choose-calendars")
-  expect(picker).toHaveAccessibleDescription(/Mac Studio.*on this device.*☕ Kazoku → Choose calendars….*menu bar/)
-  click("Español")
-  expect(picker).toHaveAccessibleName("Elegir calendarios")
-  expect(picker).toHaveAccessibleDescription(/Mac Studio.*este dispositivo.*☕ Kazoku → Elegir calendarios….*barra de menús/)
-  expect(mock).toHaveBeenCalledTimes(1)
-})
-
 test.each([guest, member])("the calendar picker is absent without an owner session ($user)", async board => {
   reply(board)
   render(<Kazoku />)
   const calendar = await screen.findByRole("region", { name: "Calendar" })
-  expect(within(calendar).queryByRole("link", { name: "Choose calendars" })).toBeNull()
+  expect(within(calendar).queryByRole("button", { name: "Choose calendars" })).toBeNull()
   expect(document.querySelector('a[href^="anteikunet-kazoku:"]')).toBeNull()
 })
 

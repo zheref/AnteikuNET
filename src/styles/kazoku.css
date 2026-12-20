@@ -153,28 +153,62 @@
 .k-day span:first-child { background: var(--text); color: var(--glass-fill-opaque); text-transform: uppercase; padding: .25rem; }
 .k-day b { font: 600 1.65rem Georgia, serif; padding: .25rem 0; }
 .k-sync { text-wrap: balance; color: var(--status-up-text); background: var(--status-up-fill); border-radius: .75rem; padding: .5rem .75rem; margin-top: 1rem; }
-.k-calendar-picker {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: .5rem;
-  margin-top: 1rem;
-  color: var(--text-secondary);
-}
-.k-calendar-picker a {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: .5rem;
-  min-height: 44px;
-  padding: .5rem .75rem;
-  border-radius: 1rem;
+.k-calendar-picker { display: grid; gap: .625rem; margin-top: 1rem; }
+.k-calendar-picker > button {
   background: var(--status-checking-fill);
   color: var(--status-checking-text);
-  font-weight: 600;
-  text-decoration: none;
+  border: 0;
+  border-radius: 1rem;
 }
-.k-calendar-picker a:hover { text-decoration: underline; }
-.k-calendar-picker small { font-size: .875rem; line-height: 1.4; }
+.k-calendar-picker > [role=status] { color: var(--status-up-text); }
+.k-calendars[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .75rem;
+  max-height: 92dvh;
+  overscroll-behavior: contain;
+}
+.k-calendars .k-row { justify-content: space-between; }
+.k-calendars h2 { flex: 1 1 8rem; font-size: 1.5rem; line-height: 1.15; }
+.k-calendars [role=alert] { margin: 0; }
+.k-calendars summary {
+  min-height: 44px;
+  padding-block: .625rem;
+  text-align: center;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.k-calendars a {
+  display: grid;
+  grid-template-columns: auto auto;
+  place-content: center;
+  text-align: center;
+  gap: .375rem;
+  min-height: 44px;
+  color: var(--focus);
+  cursor: pointer;
+}
+.k-calendars button:disabled { opacity: .55; cursor: default; }
+.k-cal-state { color: var(--focus); font-weight: 600; }
+.k-cal-list {
+  max-height: clamp(9rem, 34dvh, 22rem);
+  overflow-y: auto;
+  border: 1px solid var(--glass-rim);
+  border-radius: 1rem;
+  background: var(--color-base);
+}
+.k-cal-list label {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .75rem;
+  padding: .75rem;
+  min-height: 3.25rem;
+  align-items: center;
+  cursor: pointer;
+}
+.k-cal-list label + label { border-top: 1px solid var(--glass-rim); }
+.k-cal-list label:has(:checked) { background: var(--status-up-fill); color: var(--status-up-text); }
+.k-cal-list bdi { cursor: pointer; }
+.k-cal-list input[type=checkbox] { min-height: 1.5rem; width: 1.5rem; margin: 0; accent-color: var(--focus); cursor: pointer; }
 .k-notice ul { display: grid; gap: .875rem; }
 .k-notice li, .k-notice li:last-child {
   padding: 1rem;
@@ -192,7 +226,7 @@
 .k-shopping .k-shopping-line { display: flex; align-items: center; gap: .75rem; min-height: 3rem; color: var(--text); cursor: pointer; }
 .k-shopping input[type=checkbox] { min-height: 1.5rem; width: 1.5rem; height: 1.5rem; flex-shrink: 0; cursor: pointer; accent-color: var(--focus); }
 .k-shopping .k-remove { width: 2.75rem; border-color: var(--glass-rim); padding: 0; font-size: 1.5rem; }
-.k-admin {
+.k-admin, .k-calendars {
   width: min(30rem, 100% - 2rem);
   max-height: 85dvh;
   overflow-y: auto;
@@ -203,7 +237,7 @@
   border: 1px solid var(--glass-rim);
   box-shadow: 0 16px 64px rgb(var(--shadow-color) / .24);
 }
-.k-admin::backdrop { background: rgb(var(--coffee) / .55); }
+.k-admin::backdrop, .k-calendars::backdrop { background: rgb(var(--coffee) / .55); }
 .k-admin h2 { margin: 0 auto 0 0; font: 600 1.6rem Georgia, serif; }
 .k-admin li { padding: 1rem 0; border-top: 1px solid var(--glass-rim); }
 .k-admin li .k-row { margin-top: .625rem; }
@@ -214,7 +248,7 @@
 .k-admin small { font-size: 1rem; color: var(--text-secondary); }
 .k-admin ul { margin: 1rem 0; }
 @media (max-width: 480px) {
-  .k-panel, .kazoku .k-account, .k-admin { padding: 1rem; }
+  .k-panel, .kazoku .k-account, .k-admin, .k-calendars { padding: 1rem; }
   .k-heading h2 { font-size: 1.5rem; }
   .k-account form { display: grid; grid-template-columns: minmax(0,1fr); }
   .k-account > div:first-child { width: 100%; }

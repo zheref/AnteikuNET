@@ -287,39 +287,52 @@ before posting LAN-visible information. A visitor needs no account to see these 
 
 ### Mirror Apple calendars
 
-Build the menu bar app locally on macOS 14 or newer with `sh ops/calendar/build.sh`.
-In Finder, copy **Reports/Kazoku Calendar.app** to Applications before first
-launch. Open it under the same Mac account as the dashboard. The app uses a
-local ad hoc signature. macOS may ask for permission again after a rebuild.
+Update the site and installed API together as described in **Set up on the
+Studio**. Build the menu bar app locally on macOS 14 or newer with
+`sh ops/calendar/build.sh`. Quit any previous version. In Finder, copy
+**Reports/Kazoku Calendar.app** to Applications and open it under the same
+Mac account as the dashboard. The app uses a local ad hoc signature. macOS
+may ask for permission again after a rebuild.
 
-1. Grant **Full Access** to Calendars when prompted. Apple requires this for
-   reading events. The companion only reads. No calendar URL, public subscription,
-   external server or Apple password is needed.
-2. Check one or more calendars by account and name, then click **Share**.
-   Signed-in family can see every event title and time on those calendars for
-   the next 90 days, **including private appointments**. Visitors see only
-   the aggregate count. The snapshot excludes calendar names and identifiers,
-   notes, locations, invitees and links. Edit mirrored events in Apple Calendar.
-   Events created in Kazoku stay local.
-3. On the Mac Studio, sign in to the Kazoku dashboard as the owner and click
-   **Choose calendars** in the events panel. Allow the browser to open
-   **Kazoku Calendar** if prompted. Only the owner sees this link. It opens
-   the picker on the device you use, so another device cannot open it remotely
-   on the Studio. If the browser blocks the link, use **☕ Kazoku → Choose
-   calendars…** in the Studio menu bar.
+1. On the Studio, grant **Full Access** to Calendars when prompted. You can
+   also allow it in **System Settings → Privacy & Security → Calendars**.
+   The companion only reads events. Keep it running while logged in.
+2. On your phone, connect to home Wi-Fi and open
+   `https://192.168.1.81/kazoku/` with the trusted LAN certificate. Sign in
+   using your AnteikuNET owner credentials. An existing **Service controls**
+   session at the same address also works. Only the owner can open **Choose
+   calendars** in the events panel. The list comes from the Studio and shows
+   each account and calendar name. The phone needs no Apple login or calendar
+   permission.
+3. Check one or more calendars and tap **Share selected**. This replaces the
+   saved selection, including any unavailable calendars. Signed-in family
+   can see every event title and time on those calendars for the next 90 days,
+   **including private appointments**. Visitors see only the aggregate count.
+   The snapshot excludes calendar names and identifiers, notes, locations,
+   invitees and links. Edit mirrored events in Apple Calendar. Events created
+   in Kazoku stay local.
+4. Reopen **Choose calendars** to review the saved selection or change it.
+   If the list changed elsewhere, tap **Reload calendars** and check the
+   selection again. **Cancel** leaves sharing unchanged. **Stop sharing →
+   Confirm stop** clears the selection and local snapshot without changing
+   Apple Calendar. Sign out on shared devices.
 
-   The link (`anteikunet-kazoku://choose-calendars`) carries no settings.
-   Only saved calendars start checked, including any calendar chosen in version
-   1.0. If the link starts the app, sharing stays paused until you click
-   **Share**. **Cancel** keeps it paused. Reopen **Choose calendars…** to
-   share later. If the app is already sharing, opening the picker and
-   cancelling leaves sharing unchanged. **Share** replaces the selection
-   with the checked calendars. **Stop sharing** clears it and the snapshot.
-4. Keep the app running while logged in. Add it to **System Settings → General →
-   Login Items** for automatic startup. Starting the app directly or at login
-   resumes sharing saved calendars automatically. Use **☕ Kazoku** to check
-   sync status or choose **Sync now** while sharing. **Quit** removes the
-   snapshot and remembers the selection.
+The owner picker talks to the running companion over a private local
+`calendar.sock` beside the database. If the picker is unavailable, check
+that **☕ Kazoku** is running on the Studio, allow calendar access, close
+any native picker and retry. Add the app to **System Settings → General →
+Login Items** for automatic startup. Starting it directly or at login resumes
+sharing saved calendars. **Quit** removes the snapshot and remembers the
+selection.
+
+On the Studio itself, **☕ Kazoku → Choose calendars…** or **Open app on
+this Mac Studio only** opens the native picker. The link
+(`anteikunet-kazoku://choose-calendars`) carries no settings and opens on
+the device you use. If the link starts the app, sharing stays paused until
+you explicitly share a selection. Saved calendars start checked, including
+any chosen in version 1.0. Use **Share** to replace the selection or
+**Cancel** to leave sharing unchanged. The menu also shows sync status
+and offers **Sync now** while sharing.
 
 The companion combines events in start-time order, keeping separate events
 even if their titles and times match. If some calendars become unavailable,

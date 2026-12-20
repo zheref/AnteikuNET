@@ -7,7 +7,7 @@ import { clearedCookie, CSRF_HEADER, HttpError, MAX_CONCURRENT_SIGN_INS, readCoo
 import type { ApiHandler, OwnerSession } from "./api.mts"
 import { Credentials, CredentialError, LoginLimiter, MAX_PASSWORD_LENGTH, sameSecret, Sessions, userProblem } from "./auth.mts"
 import type { Session } from "./auth.mts"
-import { readMirror } from "./mirror.mts"
+import { calendarPicker, readMirror } from "./mirror.mts"
 import { Household, InvalidChange, wallTime } from "./household.mts"
 import type { Board } from "./household.mts"
 
@@ -57,6 +57,7 @@ export function createKazoku(
   const limiter = new LoginLimiter()
   let pending = 0
   let adminBusy = false
+  let pickerBusy = false
 
   function signIn(token: string | null, identity: Identity) {
     sessions.delete(token)
@@ -199,7 +200,9 @@ export function createKazoku(
         counts.events += readMirror(base)?.items.length ?? 0
         return send(res, 200, counts)
       }
-      if (path !== "/api/kazoku") throw new HttpError(404, "Not found")
+      const picker = path === "/api/kazoku/calendars"
+      if (picker && req.method !== "POST") throw new HttpError(405, "POST required")
+      if (!picker && path !== "/api/kazoku") throw new HttpError(404, "Not found")
       if (req.method !== "GET" && req.method !== "POST") throw new HttpError(405, "Unsupported method")
       const db = store ??= new Household(base)
       const token = readCookie(req.headers.cookie, COOKIE)
@@ -228,6 +231,22 @@ export function createKazoku(
           identity = null
         }
       }
+      function requireBoardCsrf() {
+        const supplied = req.headers[CSRF_HEADER]
+        if (typeof supplied !== "string" || !sameSecret(supplied, csrf)) throw new HttpError(403, "Refresh")
+      }
+      if (picker && body) {
+        if (!service && !(identity && "owner" in identity)) throw new HttpError(401, "Owner required")
+        requireBoardCsrf()
+        if (pickerBusy) return send(res, 503, { error: "busy" })
+        pickerBusy = true
+        try {
+          const response = await calendarPicker(base, body)
+          return send(res, response.status, response.body)
+        } finally {
+          pickerBusy = false
+        }
+      }
       if (body?.action === "login") {
         if (service) throw new HttpError(409, "Sign out first")
         identity = await authenticate(db, req.socket.remoteAddress!, body.user, body.password)
@@ -239,8 +258,7 @@ export function createKazoku(
       let user = ownerSource ? db.ownerProfile().name : (identity && "name" in identity ? identity.name : "")
       if (body && body.action !== "login") {
         if (!user) throw new HttpError(401, "Sign in")
-        const supplied = req.headers[CSRF_HEADER]
-        if (typeof supplied !== "string" || !sameSecret(supplied, csrf)) throw new HttpError(403, "Refresh")
+        requireBoardCsrf()
         if (body.action === "logout") {
           sessions.delete(token)
           if (service) ownerSession!.signOut(req, service)
