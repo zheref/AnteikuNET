@@ -23,6 +23,7 @@ import { isIP } from "node:net"
 import { hostname as osHostname } from "node:os"
 import { TLSSocket } from "node:tls"
 import { Credentials, LoginLimiter, Sessions, sameSecret } from "./auth.mts"
+import type { Session } from "./auth.mts"
 import type { Controller, Snapshot } from "./control.mts"
 import { isAction } from "./control.mts"
 
@@ -59,6 +60,8 @@ export interface ApiOptions {
   controller: Controller
   sessions?: Sessions
   limiter?: LoginLimiter
+  /** Clear any previous household identity when taking over a shared browser. */
+  resetCookies?: string[]
   log?: (line: string) => void
   /** How long a status snapshot is reused, so a busy page cannot flood launchctl. */
   snapshotTtlMs?: number
@@ -71,7 +74,7 @@ export interface ApiOptions {
 
 export type ApiHandler = (req: IncomingMessage, res: ServerResponse, pathname: string) => Promise<void>
 
-class HttpError extends Error {
+export class HttpError extends Error {
   readonly status: number
   readonly headers: Record<string, string>
 
@@ -82,7 +85,7 @@ class HttpError extends Error {
   }
 }
 
-function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+export function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string | string[]> = {}): void {
   const text = body === null ? "" : JSON.stringify(body)
   res.writeHead(status, {
     ...(body === null ? {} : { "Content-Type": "application/json; charset=utf-8" }),
@@ -144,7 +147,7 @@ export function sameOrigin(req: IncomingMessage): boolean {
   }
 }
 
-function readJson(req: IncomingMessage, timeoutMs: number = BODY_TIMEOUT_MS): Promise<Record<string, unknown>> {
+export function readJson(req: IncomingMessage, timeoutMs: number = BODY_TIMEOUT_MS): Promise<Record<string, unknown>> {
   const type = String(req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase()
   if (type !== "application/json") return Promise.reject(new HttpError(415, "Send JSON."))
   return new Promise((resolveBody, rejectBody) => {
@@ -180,7 +183,13 @@ function clientKey(req: IncomingMessage): string {
   return req.socket.remoteAddress ?? "unknown"
 }
 
-export function createApi(options: ApiOptions): ApiHandler {
+// A delegated board can only revoke the specific active session it authenticated.
+export interface OwnerSession {
+  (req: IncomingMessage, version: string): Readonly<Session> | null
+  signOut(req: IncomingMessage, expected: Readonly<Session>): void
+}
+
+export function createApi(options: ApiOptions): ApiHandler & { ownerSession: OwnerSession } {
   const { credentials, controller } = options
   const sessions = options.sessions ?? new Sessions()
   const limiter = options.limiter ?? new LoginLimiter()
@@ -261,7 +270,10 @@ export function createApi(options: ApiOptions): ApiHandler {
     sessions.delete(previous)
     const { token, session: created } = sessions.create()
     log(`control: signed in from ${key}`)
-    send(res, 200, { signedIn: true, csrf: created.csrf }, { "Set-Cookie": sessionCookie(token, Math.floor(sessions.ttlMs / 1000), secure) })
+    const cookie = sessionCookie(token, Math.floor(sessions.ttlMs / 1000), secure)
+    send(res, 200, { signedIn: true, csrf: created.csrf }, {
+      "Set-Cookie": secure && options.resetCookies ? [cookie, ...options.resetCookies] : cookie,
+    })
   }
 
   async function signOut(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -291,7 +303,7 @@ export function createApi(options: ApiOptions): ApiHandler {
     send(res, 200, { id: result.id, action: result.action, state: result.state })
   }
 
-  return async function handleApi(req, res, pathname) {
+  const handleApi: ApiHandler = async (req, res, pathname) => {
     const method = req.method ?? "GET"
     try {
       if (!hostAllowed(String(req.headers.host ?? ""))) throw new HttpError(421, "Unknown host.")
@@ -333,4 +345,14 @@ export function createApi(options: ApiOptions): ApiHandler {
       send(res, 500, { error: "Internal error." })
     }
   }
+
+  const ownerSession: OwnerSession = Object.assign(
+    (req: IncomingMessage, version: string) =>
+      req.socket instanceof TLSSocket && version === credentialVersion ? session(req).session : null,
+    { signOut(req: IncomingMessage, expected: Readonly<Session>) {
+      const current = session(req)
+      if (current.session === expected) sessions.delete(current.token)
+    } },
+  )
+  return Object.assign(handleApi, { ownerSession })
 }

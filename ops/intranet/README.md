@@ -32,7 +32,7 @@ so there is no archive identity to verify beforehand. Check the release commit w
 `node_modules`), copies its `public/` into a new release and switches the site to it. It never
 restarts the server and never needs a reinstall. Re-running `install` is safe (AC-5): it replaces
 the one job under the label `com.anteikunet.intranet` and refreshes the server code. Run `install`
-again after a change to any server module (`server.mts`, `serve.mts`, `api.mts`, `auth.mts`, `control.mts`), or after the Node install that launchd runs
+again after a change to any server module (`server.mts`, `serve.mts`, `api.mts`, `auth.mts`, `control.mts`, `household.mts`, `mirror.mts`, `kazoku.mts`), or after the Node install that launchd runs
 moves (for example, an nvm upgrade), because the plist records `process.execPath` at install time.
 
 ## Installing the dashboard as an app
@@ -200,3 +200,177 @@ already cover, so this change edits only the top of `tsconfig.json` (`files` and
 `allowImportingTsExtensions`) and stays clear of the lines ANT#1 changes. `.mts` files use
 `jest-preprocess-mts.cjs`, which leaves coverage instrumentation to Jest because babel-jest skips
 that extension.
+
+## Kazoku · home network only
+
+Open **Kazoku** from the LAN dashboard or go to `https://192.168.1.81/kazoku/`.
+The installed Studio job with a valid `https.json` for that address listens on
+`0.0.0.0`. macOS rejected binding just the Studio address on port 443 as the
+unprivileged owner. Both listeners drop connections unless the destination is
+192.168.1.81 and the peer is on the home subnet. The port 80 redirect also
+answers the local loopback status probe. HTTPS repeats the checks per request.
+Keep the installed job's default host setting.
+Other installations, development servers and HTTP previews cannot load household data.
+
+### Set up on the Studio
+
+1. Reserve the Studio address on the home router. Keep guest Wi-Fi and IoT on
+   separate, isolated subnets. Block WAN and guest access to the Studio at the router,
+   including IPv6. Disable port forwarding, UPnP port mappings, reverse proxies
+   and tunnels to the service. Keep the existing trusted LAN certificate.
+2. Build and deploy the site with `pnpm intranet deploy .`. Refresh the runtime
+   with `pnpm intranet install --scope daemon` and run the printed owner commands.
+   Both parts are required. Static rollback alone does not roll back the API.
+3. On a trusted home device, sign in to **Service controls** and open
+   **Kazoku** in the same browser at the same address. Your **Home owner**
+   profile is already signed in. You need only the AnteikuNET owner password.
+   You can also enter your owner credentials in **Member** for board access alone,
+   or in **Admin** to open both the board and account management. Neither
+   Kazoku form signs you in to Service controls. A family login opens only the board.
+
+   If you previously made a family account for yourself, open **Admin → Link
+   existing profile**, select your active profile and enter its old family password.
+   **Link profile permanently** keeps the profile name, history and assignments,
+   combines them with your owner activity and retires the old password and sessions.
+   From then on, use your original AnteikuNET owner username and password.
+
+   **Close** or **Lock & close** ends the Admin session, which lasts at most
+   ten minutes. The board stays signed in. On shared devices choose **Sign out of
+   Kazoku & Services** at the top of Kazoku to end both sessions, or **Sign out**
+   if you signed in directly to Kazoku.
+4. In **Kazoku → Admin**, choose **+ Add member**. Give each person a unique
+   name and a separate password of at least 12 characters that excludes their
+   name. Confirm it, then choose **Save account**. The owner profile is protected.
+
+   **Rename** keeps the password and entries. **Disable** suspends access while
+   keeping the member’s data. **Reset password** and **Restore** require a new
+   password. These changes end existing member sessions. Restore only for the
+   same person because the account retains access to its private entries.
+   **Delete account** requires typing the exact name. **Delete permanently**
+   removes the member and all entries they created, leaving tasks assigned to
+   them by others unassigned. To preserve their data, use **Disable**.
+   For local recovery the Studio operator can still run
+   `pnpm intranet set-member --user Luz` or `pnpm intranet disable-member --user Luz`.
+5. Verify a trusted phone can sign in over HTTPS. Check that guest Wi-Fi and
+   cellular with Wi-Fi off cannot reach the site. Verify a signed-out browser
+   shows only entries explicitly shared with the home network and aggregate counts.
+
+The HTTPS server accepts direct IPv4 peers on 192.168.1.0/24 only, excluding the
+network, .1 gateway and broadcast addresses. It requires the exact Studio host
+or certificate-backed anteiku.home. Forwarding headers are rejected. Devices
+sharing this subnet cannot be distinguished by Wi-Fi name. Verify router isolation
+before posting LAN-visible information. A visitor needs no account to see these posts.
+
+### Household behavior
+
+- Events default to private. Busy time shows signed-in family the member and interval.
+  Family events include titles. Only the home network setting includes visitors.
+- Notices default to family, with optional automatic expiry. Tasks are family-only.
+  Claim an open task or assign one when creating it. An assignee or the author can
+  complete it. Repeating tasks advance one day or week from the previous due date.
+  Only the creator may edit or remove an entry. All times follow the Studio clock.
+- The board refreshes every 30 seconds while visible. Sign out on shared devices.
+  Sessions expire after 12 hours or a restart. A household login grants no
+  service control or account management privileges.
+- Under **Tasks**, add an item to **Shopping list** with the + button. Anyone
+  signed in can check it off or reopen it under **Purchased**. Only the person
+  who added it can remove it.
+- The LAN banner polls for totals every 30 seconds while visible. It counts open
+  tasks, unexpired notices and ongoing or upcoming shared events, including the
+  Apple mirror. Private and busy-only entries and groceries are excluded.
+- Data and salted password hashes live in
+  `~/Library/Application Support/AnteikuNET/kazoku/family.sqlite` (0600 inside 0700).
+  Keep the directory outside releases, Git, sync folders and the web root.
+  The Mac operator can read the database. Privacy settings govern the API.
+  No external calendar or cloud service is contacted by Kazoku. Back up the
+  database locally with SQLite backup before removal. **Uninstall --purge deletes it.**
+
+### Mirror Apple calendars
+
+Update the site and installed API together as described in **Set up on the
+Studio**. Build the menu bar app locally on macOS 14 or newer with
+`sh ops/calendar/build.sh`. Quit any previous version. In Finder, copy
+**Reports/Kazoku Calendar.app** to Applications and open it under the same
+Mac account as the dashboard. The app uses a local ad hoc signature. macOS
+may ask for permission again after a rebuild.
+
+1. On the Studio, grant **Full Access** to Calendars when prompted. You can
+   also allow it in **System Settings → Privacy & Security → Calendars**.
+   The companion only reads events. Keep it running while logged in.
+2. On your phone, connect to home Wi-Fi and open
+   `https://192.168.1.81/kazoku/` with the trusted LAN certificate. Sign in
+   using your AnteikuNET owner credentials. An existing **Service controls**
+   session at the same address also works. Only the owner can open **Choose
+   calendars** in the events panel. The list comes from the Studio and shows
+   each account and calendar name. The phone needs no Apple login or calendar
+   permission.
+3. Check one or more calendars and tap **Share selected**. This replaces the
+   saved selection, including any unavailable calendars. Signed-in family
+   can see every event title and time on those calendars for the next 90 days,
+   **including private appointments**. Visitors see only the aggregate count.
+   The snapshot excludes calendar names and identifiers, notes, locations,
+   invitees and links. Edit mirrored events in Apple Calendar. Events created
+   in Kazoku stay local.
+4. Reopen **Choose calendars** to review the saved selection or change it.
+   If the list changed elsewhere, tap **Reload calendars** and check the
+   selection again. **Cancel** leaves sharing unchanged. **Stop sharing →
+   Confirm stop** clears the selection and local snapshot without changing
+   Apple Calendar. Sign out on shared devices.
+
+The owner picker talks to the running companion over a private local
+`calendar.sock` beside the database. The companion trusts processes running
+under the Studio owner’s macOS account. Those processes can list calendar
+and account names and change sharing directly through the socket.
+
+If the picker is unavailable, check that **☕ Kazoku** is running on the
+Studio, allow calendar access, close any native picker and retry. The
+Studio's per-user LaunchAgent starts the companion at login and restarts
+it after unexpected exits. Avoid adding a duplicate Login Item. Starting
+it directly or at login resumes sharing saved calendars. **☕ Kazoku → Quit**
+removes the snapshot and remembers the selection. **Stop sharing** also
+forgets the selection. Use it before logging out to withdraw shared events.
+
+On the Studio itself, open the native picker from **☕ Kazoku → Choose
+calendars…**. You can also expand **Mac Studio setup** in the dashboard
+picker and select **Open app on this Mac Studio only**. The link
+(`anteikunet-kazoku://choose-calendars`) carries no settings and opens on
+the device you use. If the link starts the app, sharing stays paused until
+you explicitly share a selection. Saved calendars start checked, including
+any chosen in version 1.0. Use **Share** to replace the selection or
+**Cancel** to leave sharing unchanged. The menu also shows sync status
+and offers **Sync now** while sharing.
+
+The companion combines events in start-time order, keeping separate events
+even if their titles and times match. If some calendars become unavailable,
+the menu shows how many remain available and only those sync. If none are
+available, the app clears the snapshot. Saved calendars resume syncing when
+they return unless you changed the selection or stopped sharing.
+
+The companion reads the next 90 days on change, on wake and every minute.
+Version 1.3 publishes a private `calendar.json` beside the database and then
+a matching `calendar-share.json` timestamp. Upgrade the companion with the
+API. The API ignores unpaired snapshots (including older versions), mismatched
+timestamps, snapshots larger than 2 MB or over 5,000 events, and files
+accessible by other users. Exclude both files from backups.
+
+#### Offline calendar
+
+After logout, a restart or a crash, Kazoku can keep showing the last
+successful copy once FileVault is unlocked and the site is running.
+After five minutes, signed-in family see a warning with the last sync time.
+At the time limit the API hides mirrored events and excludes them from
+visitor counts. The limit controls visibility. Files can remain on disk
+until the next successful replacement or cleanup.
+
+As the owner, open **Admin → Offline calendar → Show events after last sync
+for**, choose **5 minutes** (no extra offline window) or **1, 6, 12, 24 or
+48 hours**, then **Save time limit**. The default is **24 hours** from the
+last sync. Increasing the limit does not revive an expired copy. This setting
+works even while the picker is offline.
+
+To resume updates after a restart, sign in to the Studio account. See
+[iPhone recovery](RECOVERY.md). The companion removes the copy when it
+detects lost Calendar access. While offline it cannot detect revocations
+or calendar changes. Open boards refresh every 30 seconds. Previously viewed
+details cannot be recalled. Changes from other devices depend on when Apple
+Calendar receives them on the Studio.

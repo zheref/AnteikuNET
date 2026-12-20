@@ -4,6 +4,7 @@
  */
 import { homedir, userInfo } from "node:os"
 import { join, resolve } from "node:path"
+import { Household } from "./household.mts"
 import { CREDENTIALS_FILE, CredentialError, writeCredentials } from "./auth.mts"
 import { DEFAULT_HOST, DEFAULT_KEEP, DEFAULT_LABEL, DEFAULT_PORT, defaultBase, defaultLogs, layoutFor } from "./layout.mts"
 import { deploy as runDeploy, rollback as runRollback } from "./deploy.mts"
@@ -31,6 +32,10 @@ export const USAGE = `usage: pnpm intranet <command> [options]
       directory and logs.
   status
       The job in both scopes, the live release and an HTTP probe of 127.0.0.1.
+  set-member --user <name> [--password-stdin]
+      Create or reset a local Kazoku member. Reusing a name restores its data.
+  disable-member --user <name>
+      Disable a Kazoku member and revoke access, retaining their data.
   set-password --user <name> [--password-stdin]
       Set the dashboard's own sign-in for service control (ANT#9). Prompts twice
       for the password with no echo (or reads one line from stdin), refuses one
@@ -45,7 +50,7 @@ export const USAGE = `usage: pnpm intranet <command> [options]
 export class UsageError extends Error {}
 
 export interface Parsed {
-  command: "deploy" | "rollback" | "install" | "uninstall" | "status" | "set-password" | "help"
+  command: "deploy" | "rollback" | "install" | "uninstall" | "status" | "set-password" | "set-member" | "disable-member" | "help"
   source: string | null
   release: string | null
   build: boolean
@@ -68,6 +73,8 @@ const ALLOWED: Record<Parsed["command"], readonly string[]> = {
   install: ["--source", "--scope", "--port", "--host", "--keep", "--base", "--logs", "--label"],
   uninstall: ["--scope", "--purge", "--port", "--base", "--logs", "--label"],
   status: ["--port", "--base", "--logs", "--label"],
+  "set-member": ["--user", "--password-stdin", "--base"],
+  "disable-member": ["--user", "--base"],
   "set-password": ["--user", "--password-stdin", "--base"],
   help: [],
 }
@@ -136,7 +143,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
   } else if (positional.length > 0) {
     throw new UsageError(`${command}: unexpected argument '${positional[0]}'`)
   }
-  if (parsed.command === "set-password" && !parsed.user) throw new UsageError("set-password: --user <name> is required")
+  if (["set-password", "set-member", "disable-member"].includes(command) && !parsed.user) throw new UsageError(command + ": --user <name> is required")
   return parsed
 }
 
@@ -215,8 +222,10 @@ export function readAll(input: NodeJS.ReadableStream = process.stdin): Promise<s
 }
 
 async function setPassword(parsed: Parsed, deps: Deps, path: string, out: (line: string) => void): Promise<number> {
+  const member = parsed.command !== "set-password"
   let password: string
-  if (parsed.passwordStdin) {
+  if (parsed.command === "disable-member") password = ""
+  else if (parsed.passwordStdin) {
     password = (await (deps.readStdin ?? readAll)()).replace(/\r?\n$/, "")
     if (/[\r\n]/.test(password)) {
       out("error: --password-stdin takes exactly one line")
@@ -224,7 +233,7 @@ async function setPassword(parsed: Parsed, deps: Deps, path: string, out: (line:
     }
   } else {
     const ask = deps.readSecret ?? ((prompt: string) => promptHidden(prompt))
-    password = await ask("New dashboard password: ")
+    password = await ask(member ? "New Kazoku password: " : "New dashboard password: ")
     const again = await ask("Type it again: ")
     if (again !== password) {
       out("error: the two passwords differ; nothing was changed")
@@ -232,6 +241,16 @@ async function setPassword(parsed: Parsed, deps: Deps, path: string, out: (line:
     }
   }
   try {
+    if (member) {
+      const db = new Household(path)
+      try {
+        await db.setMember(parsed.user!, parsed.command === "disable-member" ? null : password)
+      } finally {
+        db.close()
+      }
+      out("Kazoku membership updated for " + parsed.user)
+      return 0
+    }
     await writeCredentials(path, parsed.user as string, password)
   } catch (error) {
     if (error instanceof CredentialError) {
@@ -288,6 +307,7 @@ export async function main(argv: readonly string[], deps: Deps): Promise<number>
     log: out,
   }
   try {
+    if (parsed.command === "set-member" || parsed.command === "disable-member") return await setPassword(parsed, deps, layout.base, out)
     if (parsed.command === "set-password") return await setPassword(parsed, deps, join(layout.base, CREDENTIALS_FILE), out)
     if (parsed.command === "deploy" || (parsed.command === "install" && parsed.source)) {
       const result = await (deps.deploy ?? runDeploy)({

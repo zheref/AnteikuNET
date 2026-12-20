@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>KazokuCalendar</string>
+  <key>CFBundleIdentifier</key><string>com.anteikunet.kazoku.calendar</string>
+  <key>CFBundleName</key><string>Kazoku Calendar</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>4</string>
+  <key>CFBundleShortVersionString</key><string>1.3</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>com.anteikunet.kazoku.calendar</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>CFBundleURLSchemes</key><array><string>anteikunet-kazoku</string></array>
+    </dict>
+  </array>
+  <key>LSUIElement</key><true/>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>The Kazoku dashboard owner can see all calendar and account names and choose calendars to share from any device on your home network. Kazoku shows signed-in family the event titles and times from shared calendars. It never edits your calendars.</string>
+</dict>
+</plist>

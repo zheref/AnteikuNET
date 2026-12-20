@@ -220,7 +220,8 @@ export class Credentials {
   async verify(user: unknown, password: unknown): Promise<boolean> {
     const state = await this.current()
     if (!state.ok) return false
-    const givenUser = typeof user === "string" ? user : ""
+    // The service-control form trims pasted names. Apply that consistently to every owner login.
+    const givenUser = typeof user === "string" ? user.trim() : ""
     const givenPassword = typeof password === "string" && password.length <= MAX_PASSWORD_LENGTH ? password : ""
     const key = await derive(givenPassword, state.salt, state.record)
     const userMatches = timingSafeEqual(digest(givenUser), digest(state.record.user))
