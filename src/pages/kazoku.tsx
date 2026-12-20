@@ -1,7 +1,7 @@
 import * as React from "react"
 import type { HeadFC } from "gatsby"
 import type { Board, Item, Kind } from "../../ops/intranet/household.mts"
-import { localKazokuPreview } from "../lib/kazokuPreview"
+import { localKazokuPreview, openStudioFromDev, studioKazoku } from "../lib/kazokuPreview"
 import FamilyAdmin from "../components/FamilyAdmin"
 import ShoppingList from "../components/ShoppingList"
 import Layout from "../components/Layout"
@@ -18,8 +18,8 @@ function useBoard() {
   const [busy, setBusy] = React.useState(false)
   const active = React.useRef<AbortController>()
   const writing = React.useRef(false)
-  const refresh = React.useCallback(async (body?: Record<string, unknown>, csrf = "", invalid?: (field: string) => void) => {
-    if (active.current && (!body || writing.current)) return false
+  const refresh = React.useCallback(async (body?: Record<string, unknown>, csrf = "", invalid?: (field: string) => void, replaceRead = false) => {
+    if (active.current && ((!body && !replaceRead) || writing.current)) return false
     active.current?.abort()
     writing.current = !!body
     const controller = new AbortController()
@@ -80,7 +80,9 @@ function useBoard() {
       clear()
     }
   }, [refresh])
-  return { board, error, busy, refresh }
+  // An owner sign-in or profile link can supersede a guest/member poll already in flight.
+  const accountChanged = () => void refresh(undefined, "", undefined, true)
+  return { board, error, busy, refresh, accountChanged }
 }
 
 function Section({ kind, board, submit }: { kind: Kind; board: Board; submit: Submit }) {
@@ -171,7 +173,7 @@ function Section({ kind, board, submit }: { kind: Kind; board: Board; submit: Su
 
 function Hub() {
   const { t } = useLanguage()
-  const { board, busy, error, refresh } = useBoard()
+  const { board, busy, error, refresh, accountChanged } = useBoard()
   const demo = localKazokuPreview() && board?.preview === true
   const submit: Submit = (body, invalid) => refresh(body, board?.csrf, invalid)
   return <div className="kazoku">
@@ -185,15 +187,18 @@ function Hub() {
     </div>}
     {!board && !error && <p role="status">{t("Opening your home…", "Abriendo tu hogar…")}</p>}
     {busy && <p role="status">{t("Updating…", "Actualizando…")}</p>}
-    {board && <fieldset disabled={busy} key={board.user}>
+    {board && <fieldset disabled={busy}>
       {demo && <p className="k-demo">{t("Local demo · Example data only. Reset demo restores the sample board.",
         "Demo local · Solo datos de ejemplo. Reinicia la demo para restaurar el tablero.")}</p>}
       <div className="k-account">
         <div><strong>{board.user || t("Home network", "Red de casa")}</strong>
+          {board.ownerSource && <span className="k-owner">{t("Owner", "Propietario")}</span>}
           <div>{t("Home time", "Hora de casa")} · {board.zone}</div></div>
-        <FamilyAdmin preview={demo} changed={() => void refresh()} />
-        {board.user || demo ? <button onClick={() => submit({ action: "logout" })}>
-          {demo ? t("Reset demo", "Reiniciar demo") : t("Sign out", "Cerrar sesión")}
+        <FamilyAdmin preview={demo} ownerActive={!!board.ownerSource} changed={accountChanged} />
+        {board.user || demo ? <button className={demo ? undefined : "k-signout"} onClick={() => submit({ action: "logout" })}>
+          {demo ? t("Reset demo", "Reiniciar demo")
+            : board.ownerSource === "services" ? t("Sign out of Kazoku & Services", "Cerrar sesión en Kazoku y Servicios")
+            : t("Sign out", "Cerrar sesión")}
         </button> :
           <form className="k-row" onSubmit={e => {
             e.preventDefault()
@@ -205,9 +210,10 @@ function Hub() {
             <button className="k-primary">{t("Sign in", "Iniciar sesión")}</button>
           </form>}
       </div>
-      {!board.user && <p className="k-hint">{t("Sign in to see family events, tasks and the shopping list.",
-        "Inicia sesión para ver eventos familiares, tareas y la lista de compras.")}</p>}
-      <div className="k-grid">
+      {!board.user && <p className="k-hint">{t("Use your family login or your AnteikuNET owner login to open the board.",
+        "Usa tu cuenta familiar o la cuenta del propietario de AnteikuNET para abrir el tablero.")}</p>}
+      {/* Drop private drafts on an identity change while keeping the owner dialog open. */}
+      <div className="k-grid" key={`${board.ownerSource ?? "member"}:${board.user}`}>
         <Section board={board} kind="event" submit={submit} />
         {board.user && <div className="k-stack">
           <Section board={board} kind="task" submit={submit} />
@@ -220,6 +226,12 @@ function Hub() {
 }
 
 export default function Kazoku() {
+  // Gatsby client navigation can skip the development server's HTTP redirect.
+  const redirect = openStudioFromDev()
+  React.useEffect(() => {
+    if (redirect) window.location.replace(studioKazoku)
+  }, [redirect])
+  if (redirect) return <a href={studioKazoku}>Kazoku · AnteikuNET</a>
   return <Layout><Masthead kazoku /><Hub /></Layout>
 }
 

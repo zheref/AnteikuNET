@@ -222,22 +222,33 @@ Other installations, development servers and HTTP previews cannot load household
    with `pnpm intranet install --scope daemon` and run the printed owner commands.
    Both parts are required. Static rollback alone does not roll back the API.
 3. On a trusted home device, sign in to **Service controls** and open
-   **Kazoku → Admin** in the same browser and at the same address. Admin reuses
-   your service session. If you are signed out, enter that same owner username
-   and password directly in **Admin**. Direct sign-in unlocks only the panel.
-   A family account cannot unlock it. Choose **Add member**. Give each person a
-   unique name and a separate password of at least 12 characters that excludes
-   their name. Confirm it, then choose **Save account**. Include yourself if you
-   want to see the family board. Choose **Close** if you used a service session,
-   or **Lock & close** if you entered your credentials in Admin. Both end the
-   panel session, which otherwise lasts at most ten minutes. On a shared device,
-   also sign out of **Service controls** on the dashboard to prevent one-click
-   reopening. Signing out there revokes panels opened from that service session.
-   Sign in separately as a member to use the family board.
-4. To revoke access, choose **Disable**. **Reset password** and **Restore** require
-   a new password. These actions invalidate existing member sessions on their
-   next request. Names are case-sensitive permanent identities. Restore only for
-   the same person because the account retains access to its private entries.
+   **Kazoku** in the same browser at the same address. Your **Home owner**
+   profile is already signed in. You need only the AnteikuNET owner password.
+   You can also enter your owner credentials in **Member** for board access alone,
+   or in **Admin** to open both the board and account management. Neither
+   Kazoku form signs you in to Service controls. A family login opens only the board.
+
+   If you previously made a family account for yourself, open **Admin → Link
+   existing profile**, select your active profile and enter its old family password.
+   **Link profile permanently** keeps the profile name, history and assignments,
+   combines them with your owner activity and retires the old password and sessions.
+   From then on, use your original AnteikuNET owner username and password.
+
+   **Close** or **Lock & close** ends the Admin session, which lasts at most
+   ten minutes. The board stays signed in. On shared devices choose **Sign out of
+   Kazoku & Services** at the top of Kazoku to end both sessions, or **Sign out**
+   if you signed in directly to Kazoku.
+4. In **Kazoku → Admin**, choose **+ Add member**. Give each person a unique
+   name and a separate password of at least 12 characters that excludes their
+   name. Confirm it, then choose **Save account**. The owner profile is protected.
+
+   **Rename** keeps the password and entries. **Disable** suspends access while
+   keeping the member’s data. **Reset password** and **Restore** require a new
+   password. These changes end existing member sessions. Restore only for the
+   same person because the account retains access to its private entries.
+   **Delete account** requires typing the exact name. **Delete permanently**
+   removes the member and all entries they created, leaving tasks assigned to
+   them by others unassigned. To preserve their data, use **Disable**.
    For local recovery the Studio operator can still run
    `pnpm intranet set-member --user Luz` or `pnpm intranet disable-member --user Luz`.
 5. Verify a trusted phone can sign in over HTTPS. Check that guest Wi-Fi and

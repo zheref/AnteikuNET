@@ -147,6 +147,8 @@ test("the owner can add a member through the locked panel and close the isolated
     click("Unlock")
     await screen.findByText("+ Add member")
     expect(JSON.parse(mock.mock.calls[1][1].body)).toEqual({ action: "login", user: "Studio", password: " fixture " })
+    expect(changed).toHaveBeenCalledTimes(1)
+    changed.mockClear()
     click("+ Add member")
     fireEvent.change(screen.getByLabelText(/^Member name/), { target: { value: "Sam" } })
     fireEvent.change(screen.getByLabelText(/^New password/), { target: { value: "fixture-only!" } })
@@ -251,7 +253,7 @@ describe("owner access and local preview", () => {
 
   test("Admin exchanges only the active service session and uses the separate token to close", async () => {
     const changed = jest.fn()
-    render(<FamilyAdmin changed={changed} />)
+    render(<FamilyAdmin changed={changed} ownerActive />)
     expect(mock).not.toHaveBeenCalled()
     reply({ signedIn: true, csrf: "service-token", services: [] })
     reply({ csrf: "panel-token", expires: Date.now() + 60000, accounts: [] })
@@ -270,6 +272,114 @@ describe("owner access and local preview", () => {
     expect(mock.mock.calls[2][1].headers["X-CSRF-Token"]).toBe("panel-token")
     expect(JSON.parse(mock.mock.calls[2][1].body)).toEqual({ action: "logout" })
     expect(changed).not.toHaveBeenCalled()
+  })
+
+  test("the service-backed owner sees the board immediately and can explicitly sign out of both", async () => {
+    reply({ ...member, user: "Home owner", ownerSource: "services" })
+    render(<Kazoku />)
+    expect(await screen.findByText("Tasks")).toBeVisible()
+    expect(screen.getByText("Owner")).toBeVisible()
+    expect(screen.queryByLabelText("Password")).toBeNull()
+    expect(mock).toHaveBeenCalledTimes(1)
+    reply(guest)
+    click("Sign out of Kazoku & Services")
+    expect(await screen.findByLabelText("Member")).toBeVisible()
+    expect(JSON.parse(mock.mock.calls[1][1].body)).toEqual({ action: "logout" })
+    expect(mock.mock.calls[1][1].headers["X-CSRF-Token"]).toBe(member.csrf)
+  })
+
+  test("direct Admin login and one-time linking refresh identity without closing the dialog or carrying drafts", async () => {
+    const owner = { ...member, user: "Home owner", ownerSource: "owner" }
+    const panel = { csrf: "panel-token", expires: Date.now() + 600000, ownerLinked: false, accounts: [
+      { name: "Home owner", active: true, owner: true }, { name: "Luz", active: true }, { name: "Sam", active: false },
+    ] }
+    reply(member)
+    render(<Kazoku />)
+    await screen.findByText("Tasks")
+    click("+ Add task")
+    enter("Title", "Previous user draft")
+    reply({ signedIn: false, services: [] })
+    click("Admin")
+    await screen.findByLabelText("Owner")
+    enter("Owner", "Studio")
+    enter("Owner password", "sample")
+    reply(panel)
+    reply(owner)
+    click("Unlock")
+    const dialog = screen.getByRole("dialog")
+    const account = within(document.querySelector(".k-account") as HTMLElement)
+    await screen.findByText("Home owner", { selector: ".k-account > div > strong" })
+    expect(screen.queryByDisplayValue("Previous user draft")).toBeNull()
+    expect(dialog).toBeVisible()
+    const ownerRow = within(dialog).getByText("Home owner").closest("li")!
+    expect(within(ownerRow).queryByText("Disable")).toBeNull()
+    expect(within(ownerRow).queryByText("Reset password")).toBeNull()
+    click("Link existing profile")
+    expect(screen.getByText(/permanent link ends/)).toBeVisible()
+    const select = screen.getByRole("combobox", { name: "Family profile" })
+    expect(within(select).queryByText("Sam")).toBeNull()
+    expect(within(select).queryByText("Home owner")).toBeNull()
+    expect(select).toHaveValue("")
+    fireEvent.change(select, { target: { value: "Luz" } })
+    enter("Family password", "bad")
+    reply({ field: "password" }, 422)
+    click("Link profile permanently")
+    expect(await screen.findByRole("alert")).toHaveTextContent("Check the selected profile")
+    expect(screen.getByLabelText("Family password")).toHaveValue("")
+    enter("Family password", "old password")
+    reply({ ...panel, ownerLinked: true, accounts: [{ name: "Luz", active: true, owner: true }] })
+    reply({ ...owner, user: "Luz" })
+    click("Link profile permanently")
+    await account.findByText("Luz", { selector: ".k-account > div > strong" })
+    expect(dialog).toBeVisible()
+    expect(within(dialog).getByText(/Profile linked/)).toBeVisible()
+    expect(screen.queryByText("Link existing profile")).toBeNull()
+    expect(JSON.parse(mock.mock.calls[5][1].body)).toEqual({ action: "linkOwner", name: "Luz", password: "old password" })
+    expect(mock.mock.calls[5][1].headers["X-CSRF-Token"]).toBe("panel-token")
+    reply({}, 204)
+    click("Lock & close")
+    expect(screen.getByText("Tasks")).toBeVisible()
+    expect(screen.getByText("Sign out")).toBeVisible()
+    expect(JSON.stringify(localStorage)).not.toContain("old password")
+  })
+
+  test("only members can be renamed or permanently deleted after exact confirmation", async () => {
+    const changed = jest.fn()
+    const owner = { name: "Home owner", active: true, owner: true }
+    const panel = { csrf: "panel-token", expires: Date.now() + 600000, ownerLinked: false }
+    render(<FamilyAdmin changed={changed} ownerActive />)
+    reply({ signedIn: true, csrf: "service-token", services: [] })
+    reply({ ...panel, accounts: [owner, { name: "Sam", active: true }] })
+    click("Admin")
+    expect(await screen.findByText("+ Add member")).toBeVisible()
+    expect(screen.getByText("Manage accounts")).toBeVisible()
+    click("Rename")
+    enter("New member name", "Home owner")
+    reply({}, 409)
+    click("Save name")
+    expect(await screen.findByRole("alert")).toHaveTextContent("That name is taken")
+    enter("New member name", "Jo")
+    reply({ ...panel, accounts: [owner, { name: "Jo", active: true }] })
+    click("Save name")
+    expect(await screen.findByText("Jo")).toBeVisible()
+    expect(JSON.parse(mock.mock.calls[3][1].body)).toEqual({ action: "rename", name: "Sam", newName: "Jo" })
+    expect(mock.mock.calls[3][1].headers["X-CSRF-Token"]).toBe("panel-token")
+    click("Delete account")
+    expect(screen.getByText(/To keep their data/)).toBeVisible()
+    enter("Confirm member name", "jo")
+    click("Delete permanently")
+    expect(screen.getByRole("alert")).toHaveTextContent("Type the exact member name")
+    expect(mock).toHaveBeenCalledTimes(4)
+    enter("Confirm member name", "Jo")
+    reply({ ...panel, accounts: [owner] })
+    click("Delete permanently")
+    expect(await screen.findByText("Account deleted.")).toBeVisible()
+    expect(JSON.parse(mock.mock.calls[4][1].body)).toEqual({ action: "delete", name: "Jo", confirmName: "Jo" })
+    expect(mock.mock.calls[4][1].headers["X-CSRF-Token"]).toBe("panel-token")
+    expect(screen.queryByText("Rename")).toBeNull()
+    expect(screen.queryByText("Delete account")).toBeNull()
+    expect(screen.queryByText("Link existing profile")).toBeNull()
+    expect(changed).toHaveBeenCalledTimes(2)
   })
 
   test("expired services sign-in falls back to the owner form with specific credential help", async () => {
@@ -311,8 +421,9 @@ describe("owner access and local preview", () => {
 
   test("the development board labels synthetic counts and has a read-only roster without credential fields", async () => {
     const previous = process.env.NODE_ENV
+    const previousDemo = process.env.GATSBY_KAZOKU_DEMO
     try {
-      Object.assign(process.env, { NODE_ENV: "development" })
+      Object.assign(process.env, { NODE_ENV: "development", GATSBY_KAZOKU_DEMO: "1" })
       reply({ ...member, preview: true })
       reply({ preview: true, notices: 2, tasks: 1, events: 3 })
       render(<><Kazoku /><KazokuBanner /></>)
@@ -327,6 +438,10 @@ describe("owner access and local preview", () => {
       expect(document.querySelector("input[type=password]")).toBeNull()
       expect(mock.mock.calls.map(c => c[0])).toEqual(["/api/kazoku", "/api/kazoku/counts", "/api/kazoku/admin"])
       expect(JSON.parse(mock.mock.calls[2][1].body)).toEqual({ action: "preview" })
-    } finally { Object.assign(process.env, { NODE_ENV: previous }) }
+    } finally {
+      Object.assign(process.env, { NODE_ENV: previous })
+      if (previousDemo === undefined) delete process.env.GATSBY_KAZOKU_DEMO
+      else process.env.GATSBY_KAZOKU_DEMO = previousDemo
+    }
   })
 })

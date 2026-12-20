@@ -81,6 +81,21 @@
 }
 .k-account > div:first-child { margin-right: auto; }
 .k-account form { flex: 1 1 32rem; max-width: 38rem; }
+.kazoku button.k-signout, .kazoku button.k-danger {
+  background: var(--status-down-fill);
+  color: var(--status-down-text);
+  border-color: currentColor;
+}
+.kazoku button.k-signout:hover, .kazoku button.k-danger:hover { text-decoration: underline; }
+.k-owner {
+  display: inline-block;
+  margin-inline-start: .625rem;
+  padding: .125rem .625rem;
+  border-radius: var(--radius-pill);
+  color: var(--status-up-text);
+  background: var(--status-up-fill);
+  font-weight: 600;
+}
 .k-demo {
   margin: 0 0 1rem;
   padding: .75rem 1rem;

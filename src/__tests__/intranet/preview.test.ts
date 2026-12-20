@@ -20,18 +20,40 @@ function client() {
   }
 }
 
-test("only Gatsby development registers the Kazoku preview", () => {
-  const use = jest.fn()
-  const register = onCreateDevServer as (args: { app: { use: typeof use } }) => void
+test("development redirects only Kazoku page requests and requires explicit opt-in to serve samples", () => {
+  const app = { use: jest.fn(), get: jest.fn() }
+  const register = onCreateDevServer as (args: { app: typeof app }) => void
   const original = process.env.NODE_ENV
+  const previousDemo = process.env.GATSBY_KAZOKU_DEMO
   try {
     process.env.NODE_ENV = "production"
-    register({ app: { use } })
-    expect(use).not.toHaveBeenCalled()
+    process.env.GATSBY_KAZOKU_DEMO = "1"
+    register({ app })
+    expect(app.use).not.toHaveBeenCalled()
+    expect(app.get).not.toHaveBeenCalled()
     process.env.NODE_ENV = "development"
-    register({ app: { use } })
-    expect(use).toHaveBeenCalledWith("/api/kazoku", expect.any(Function))
-  } finally { process.env.NODE_ENV = original }
+    delete process.env.GATSBY_KAZOKU_DEMO
+    register({ app })
+    expect(app.use).not.toHaveBeenCalled()
+    const [path, redirect] = app.get.mock.calls[0]
+    expect("/kazoku/").toMatch(path)
+    expect("/kazoku").toMatch(path)
+    expect("/api/kazoku").not.toMatch(path)
+    const res = { writeHead: jest.fn(), end: jest.fn() }
+    redirect({ url: "/kazoku/?unused=value" }, res)
+    expect(res.writeHead).toHaveBeenCalledWith(302, {
+      Location: "https://192.168.1.81/kazoku/", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+    })
+    expect(res.end).toHaveBeenCalled()
+    process.env.GATSBY_KAZOKU_DEMO = "1"
+    register({ app })
+    expect(app.use).toHaveBeenCalledWith("/api/kazoku", expect.any(Function))
+    expect(app.get).toHaveBeenCalledTimes(1)
+  } finally {
+    process.env.NODE_ENV = original
+    if (previousDemo === undefined) delete process.env.GATSBY_KAZOKU_DEMO
+    else process.env.GATSBY_KAZOKU_DEMO = previousDemo
+  }
 })
 
 test("preview rejects external addresses, untrusted hosts, proxy headers and cross-site requests", async () => {

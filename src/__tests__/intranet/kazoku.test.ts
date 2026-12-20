@@ -8,7 +8,7 @@ import { createApi, type ApiHandler } from "../../../ops/intranet/api.mts"
 import { Credentials, LoginLimiter, Sessions, writeCredentials } from "../../../ops/intranet/auth.mts"
 import { readMirror } from "../../../ops/intranet/mirror.mts"
 import { Household, InvalidChange, wallTime } from "../../../ops/intranet/household.mts"
-import { createKazoku, homeConnection, homeRequest, STUDIO } from "../../../ops/intranet/kazoku.mts"
+import { createKazoku, homeConnection, homeRequest, kazokuResetCookies, STUDIO } from "../../../ops/intranet/kazoku.mts"
 import { main } from "../../../ops/intranet/cli.mts"
 import { removeDir, tempDir } from "./helpers"
 
@@ -161,7 +161,10 @@ function client(api: { handle: ApiHandler }, path = "/api/kazoku") {
     await api.handle(req, res as unknown as ServerResponse, path)
     const [status, sent] = res.writeHead.mock.calls[0]
     expect(sent["Cache-Control"]).toBe("no-store")
-    return { status, cookie: sent["Set-Cookie"] ?? res.setHeader.mock.calls[0]?.[1], board: JSON.parse(res.end.mock.calls[0][0] || "null") }
+    const values = sent["Set-Cookie"] ?? res.setHeader.mock.calls[0]?.[1]
+    const cookies: string[] = Array.isArray(values) ? values : values ? [values] : []
+    const header = cookies.map(c => c.split(";")[0]).join("; ")
+    return { status, cookie: cookies[0], cookies, header, board: JSON.parse(res.end.mock.calls[0][0] || "null") }
   }
 }
 
@@ -195,7 +198,7 @@ test("owner sign-in limits combine panel and service attempts independently of f
   } finally { api.close() }
 })
 
-test("a live service login unlocks only the admin panel, with its own token and bounded lifetime", async () => {
+test("a live service login opens the board and separately unlocks the panel with a bounded lifetime", async () => {
   const file = join(base, "credentials.json")
   await writeCredentials(file, "Studio", password)
   const credentials = new Credentials(file)
@@ -226,14 +229,14 @@ test("a live service login unlocks only the admin panel, with its own token and 
     expect((await admin(create, headers)).status).toBe(401)
     const panel = await admin(unlock, headers)
     expect(panel.status).toBe(200)
-    expect(panel.board.accounts).toEqual([{ name: "Luz", active: true }])
+    expect(panel.board.accounts).toEqual([{ name: "Home owner", active: true, owner: true }, { name: "Luz", active: true }])
     expect(panel.board.csrf).not.toBe(current.board.csrf)
     expect(panel.board.expires).toBeLessThanOrEqual(Date.now() + 120_000)
     const delegated = {
       cookie: cookie + "; " + panel.cookie.split(";")[0],
       "x-csrf-token": panel.board.csrf,
     }
-    expect((await family(undefined, delegated)).board.user).toBe("")
+    expect((await family(undefined, delegated)).board.user).toBe("Home owner")
     expect((await admin(create, { ...delegated, cookie: panel.cookie })).status).toBe(401)
     expect((await admin(create, { ...headers, cookie: delegated.cookie })).status).toBe(403)
     expect((await admin(create, delegated)).status).toBe(200)
@@ -278,7 +281,7 @@ test("expiry and credential rotation revoke delegated access even before the nex
       expect((await admin({ action: "disable", name: "Luz" }, {
         cookie: headers.cookie + "; " + panel.cookie.split(";")[0], "x-csrf-token": panel.board.csrf,
       })).status).toBe(401)
-      expect(db.members()).toEqual(["Luz"])
+      expect(db.members()).toEqual(["Home owner", "Luz"])
     }
   } finally { api.close() }
 })
@@ -298,10 +301,10 @@ test("only a distinct owner session can create, reset, disable and restore a mem
     expect((await admin({ action: "login", user: "Luz", password })).status).toBe(401)
     const signed = await admin({ action: "login", user: "Studio", password })
     expect(signed.cookie).toContain("Path=/api/kazoku/admin; Secure; HttpOnly; SameSite=Strict; Max-Age=600")
-    expect(signed.board.accounts).toEqual([{ name: "Luz", active: true }])
-    const headers = { cookie: signed.cookie, "x-csrf-token": signed.board.csrf }
-    expect((await family(undefined, headers)).board.user).toBe("")
-    expect((await admin(create, { cookie: signed.cookie })).status).toBe(403)
+    expect(signed.board.accounts).toEqual([{ name: "Home owner", active: true, owner: true }, { name: "Luz", active: true }])
+    const headers = { cookie: signed.header, "x-csrf-token": signed.board.csrf }
+    expect((await family(undefined, headers)).board.user).toBe("Home owner")
+    expect((await admin(create, { cookie: signed.header })).status).toBe(403)
     expect((await admin(create, { ...headers, origin: "https://other.test" })).status).toBe(403)
     for (const action of ["create", "reset", "restore"]) {
       for (const [field, value] of [["name", "bad name"], ["password", "short"]]) {
@@ -317,15 +320,15 @@ test("only a distinct owner session can create, reset, disable and restore a mem
     expect((await admin({ ...create, action: "reset" }, headers)).status).toBe(200)
     expect((await family(undefined, { cookie: sam.cookie })).board.user).toBe("")
     const disabled = await admin({ name: "Sam", action: "disable" }, headers)
-    expect(disabled.board.accounts[1]).toEqual({ name: "Sam", active: false })
-    expect(db.members()).toEqual(["Luz"])
+    expect(disabled.board.accounts[2]).toEqual({ name: "Sam", active: false })
+    expect(db.members()).toEqual(["Home owner", "Luz"])
     expect((await admin(create, headers)).status).toBe(409)
     expect((await admin({ ...create, action: "restore" }, headers)).status).toBe(200)
     expect((await admin({ action: "logout" }, headers)).cookie).toContain("Max-Age=0")
     expect((await admin(create, headers)).status).toBe(401)
     const fresh = await admin({ action: "login", user: "Studio", password })
     await writeCredentials(file, "Studio", password)
-    expect((await admin(create, { cookie: fresh.cookie, "x-csrf-token": fresh.board.csrf })).status).toBe(401)
+    expect((await admin(create, { cookie: fresh.header, "x-csrf-token": fresh.board.csrf })).status).toBe(401)
   } finally { api.close() }
 })
 
@@ -376,4 +379,142 @@ test("mirrors only fresh titles and times for family and returns aggregate count
     chmodSync(file, 0o644)
     expect(readMirror(base)).toBeNull()
   } finally { api.close() }
+})
+
+async function ownerClients() {
+  const file = join(base, "credentials.json")
+  const login = { action: "login", user: "Studio", password: "separate-owner-fixture" }
+  await writeCredentials(file, login.user, login.password)
+  const credentials = new Credentials(file)
+  const limiter = new LoginLimiter()
+  const controller = { ids: [], snapshot: jest.fn().mockResolvedValue({ available: true, services: {} }), act: jest.fn() }
+  const handle = createApi({ credentials, controller, limiter, resetCookies: kazokuResetCookies() })
+  const api = createKazoku(base, false, credentials, limiter, handle.ownerSession)
+  return {
+    file, login, close: api.close, family: client(api), admin: client(api, "/api/kazoku/admin"),
+    service: client({ handle }, "/api/session"), status: client({ handle }, "/api/control"),
+  }
+}
+
+test("the current service owner automatically owns a distinct board session and signs out both ways", async () => {
+  const { service, status, family, login, close } = await ownerClients()
+  try {
+    const member = await family({ action: "login", user: "Luz", password })
+    db.change("Luz", event)
+    const signed = await service(login)
+    expect(signed.cookies.slice(1)).toEqual(kazokuResetCookies())
+    const cookie = signed.cookies[0].split(";")[0]
+    const shared = cookie + "; " + member.header
+    const board = await family(undefined, { cookie: shared })
+    expect(board.board).toMatchObject({ user: "Home owner", ownerSource: "services", items: [] })
+    expect(board.board.csrf).not.toBe(signed.board.csrf)
+    expect(board.board.csrf).not.toBe(member.board.csrf)
+    expect(JSON.stringify(board.board)).not.toContain(login.user)
+    expect((await family(undefined, { cookie: member.header })).board.user).toBe("")
+    expect((await family(task, { cookie, "x-csrf-token": signed.board.csrf })).status).toBe(403)
+    expect((await family(task, { cookie, "x-csrf-token": member.board.csrf })).status).toBe(403)
+    const auth = { cookie, "x-csrf-token": board.board.csrf }
+    expect((await family(task, auth)).board.items[0].owner).toBe("Home owner")
+    const out = await family({ action: "logout" }, auth)
+    expect(out.board.user).toBe("")
+    expect(out.cookies).toContainEqual(expect.stringMatching(/__Secure-anteikunet_session=; Path=\/api; .*Max-Age=0/))
+    expect((await status(undefined, { cookie })).board.signedIn).toBe(false)
+    expect((await family(undefined, { cookie: shared })).board.user).toBe("")
+    const again = await service(login)
+    const next = { cookie: again.cookies[0] }
+    expect((await family(undefined, next)).board.user).toBe("Home owner")
+    await service(undefined, next, "DELETE")
+    expect((await family(undefined, next)).board.user).toBe("")
+  } finally { close() }
+})
+
+test("direct Admin opens a family session that survives panel close and ends on logout or rotation", async () => {
+  const { admin, status, family, login, close, file } = await ownerClients()
+  try {
+    for (const revoke of ["panel", "board", "rotation"]) {
+      const signed = await admin(login)
+      expect(signed.cookies).toHaveLength(2)
+      const headers = { cookie: signed.header, "x-csrf-token": signed.board.csrf }
+      expect((await status(undefined, headers)).board.signedIn).toBe(false)
+      const board = await family(undefined, headers)
+      expect(board.board).toMatchObject({ user: "Home owner", ownerSource: "owner" })
+      expect(board.board.csrf).not.toBe(signed.board.csrf)
+      if (revoke === "panel") {
+        expect((await admin({ action: "logout" }, headers)).status).toBe(204)
+        expect((await family(undefined, headers)).board.user).toBe("Home owner")
+      }
+      if (revoke === "rotation") await writeCredentials(file, login.user, login.password)
+      else expect((await family({ action: "logout" }, { ...headers, "x-csrf-token": board.board.csrf })).status).toBe(200)
+      expect((await family(undefined, headers)).board.user).toBe("")
+      expect((await admin({ action: "disable", name: "Luz" }, headers)).status).toBe(401)
+    }
+  } finally { close() }
+})
+
+test("family form accepts the owner login with no control or Admin grant, without trusting a matching name", async () => {
+  const { family, admin, status, service, login, close } = await ownerClients()
+  try {
+    await db.setMember(login.user, password)
+    db.change(login.user, event)
+    const member = await family({ ...login, password })
+    expect(member.board.user).toBe(login.user)
+    expect(member.board.ownerSource).toBeUndefined()
+    const direct = await family(login)
+    expect(direct.board).toMatchObject({ user: "Home owner", ownerSource: "owner", items: [] })
+    const headers = { cookie: direct.header, "x-csrf-token": direct.board.csrf }
+    expect((await status(undefined, headers)).board.signedIn).toBe(false)
+    expect((await admin({ action: "unlock" }, headers)).status).toBe(401)
+    for (let i = 0; i < 5; i++) expect((await family({ ...login, password: "wrong" })).status).toBe(401)
+    expect((await service(login)).status).toBe(429)
+  } finally { close() }
+})
+
+test("only a verified active member can be linked once, retiring old board sessions and preserving entries", async () => {
+  const { family, admin, login, close } = await ownerClients()
+  try {
+    db.change("Luz", event)
+    const member = await family({ action: "login", user: "Luz", password })
+    const signed = await admin(login)
+    const headers = { cookie: signed.header, "x-csrf-token": signed.board.csrf }
+    const link = { action: "linkOwner", name: "Luz", password }
+    expect(signed.board.ownerLinked).toBe(false)
+    expect((await admin(link, { cookie: member.header, "x-csrf-token": member.board.csrf })).status).toBe(401)
+    expect((await admin(link, { cookie: signed.header })).status).toBe(403)
+    expect((await admin({ ...link, password: "wrong" }, headers))).toMatchObject({ status: 422, board: { field: "password" } })
+    expect((await family(undefined, headers)).board.items).toEqual([])
+    const linked = await admin(link, headers)
+    expect(linked.board).toMatchObject({ ownerLinked: true, accounts: [{ name: "Luz", owner: true, active: true }] })
+    expect((await family(undefined, headers)).board).toMatchObject({ user: "Luz", ownerSource: "owner", items: [{ title: event.title }] })
+    expect((await family(undefined, { cookie: member.header })).board.user).toBe("")
+    expect((await family({ action: "login", user: "Luz", password })).status).toBe(401)
+    expect((await family(login)).board.user).toBe("Luz")
+    await db.setMember("Sam", password)
+    expect((await admin({ ...link, name: "Sam" }, headers)).status).toBe(409)
+  } finally { close() }
+})
+
+test("only an owner can rename or confirm permanent member deletion and the owner is protected", async () => {
+  const { admin, family, login, close } = await ownerClients()
+  try {
+    const member = await family({ action: "login", user: "Luz", password })
+    const signed = await admin(login)
+    const headers = { cookie: signed.header, "x-csrf-token": signed.board.csrf }
+    const rename = { action: "rename", name: "Luz", newName: "Sam" }
+    const remove = { action: "delete", name: "Sam", confirmName: "Sam" }
+    for (const action of [rename, remove]) {
+      expect((await admin(action, { cookie: member.header, "x-csrf-token": member.board.csrf })).status).toBe(401)
+      expect((await admin(action, { cookie: signed.header })).status).toBe(403)
+      expect((await admin({ ...action, name: "Home owner", confirmName: "Home owner" }, headers)).status).toBe(409)
+    }
+    expect(await admin({ ...rename, newName: "bad name" }, headers)).toMatchObject({ status: 422, board: { field: "newName" } })
+    expect((await admin(rename, headers)).status).toBe(200)
+    expect((await family(undefined, { cookie: member.header })).board.user).toBe("")
+    const renamed = await family({ action: "login", user: "Sam", password })
+    expect(renamed.board.user).toBe("Sam")
+    expect((await admin({ ...remove, confirmName: "sam" }, headers)).status).toBe(422)
+    expect(db.members()).toContain("Sam")
+    expect((await admin(remove, headers)).status).toBe(200)
+    expect((await family(undefined, { cookie: renamed.header })).board.user).toBe("")
+    expect(db.members()).toEqual(["Home owner"])
+  } finally { close() }
 })

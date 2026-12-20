@@ -3,11 +3,13 @@ import type { Account } from "../../ops/intranet/household.mts"
 import { fetchControlStatus } from "../lib/control"
 import { useLanguage } from "./Language"
 
-type Admin = { csrf: string; accounts: Account[]; expires: number }
-type Field = "name" | "password" | "confirm"
-type Action = "create" | "restore" | "reset"
+type Admin = { csrf: string; accounts: Account[]; expires: number; ownerLinked: boolean }
+type Field = "name" | "password" | "confirm" | "newName" | "confirmName"
+type Action = "create" | "restore" | "reset" | "linkOwner" | "delete" | "rename"
 
-export default function FamilyAdmin({ changed, preview = false }: { changed: () => void; preview?: boolean }) {
+export default function FamilyAdmin({ changed, preview = false, ownerActive = false }: {
+  changed: () => void; preview?: boolean; ownerActive?: boolean
+}) {
   const { t } = useLanguage()
   const dialog = React.useRef<HTMLDialogElement>(null)
   const [open, setOpen] = React.useState(false)
@@ -20,6 +22,7 @@ export default function FamilyAdmin({ changed, preview = false }: { changed: () 
   const [error, setError] = React.useState("")
   const [issue, setIssue] = React.useState<{ field: Field; text: string }>()
   const errorId = React.useId()
+  const helperId = React.useId()
   const mark = (field: Field) => issue?.field === field ? { "aria-invalid": true, "aria-describedby": errorId } : {}
   const hint = (field: Field) => issue?.field === field && <p role="alert" id={errorId}>{issue.text}</p>
   const close = () => {
@@ -35,6 +38,19 @@ export default function FamilyAdmin({ changed, preview = false }: { changed: () 
     setError("")
     setEdit(undefined)
   }
+  // The linked profile can change names without losing its owner privileges.
+  // A sign-out in another tab should also clear any open admin roster.
+  const wasOwner = React.useRef(ownerActive)
+  React.useEffect(() => {
+    if (wasOwner.current && !ownerActive) {
+      setAdmin(undefined)
+      setEdit(undefined)
+      setOpen(false)
+      setMessage("")
+      setError("")
+    }
+    wasOwner.current = ownerActive
+  }, [ownerActive])
   React.useEffect(() => {
     if (open) dialog.current?.showModal()
   }, [open])
@@ -67,12 +83,22 @@ export default function FamilyAdmin({ changed, preview = false }: { changed: () 
         method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
         body: JSON.stringify(body), cache: "no-store", signal: controller.signal,
       })
-      if (res.status === 409 && edit?.action === "create") {
-        setIssue({ field: "name", text: t("That name is taken. Choose another.", "Ese nombre ya existe. Elige otro.") })
+      if (res.status === 409 && (edit?.action === "create" || edit?.action === "rename")) {
+        setIssue({ field: edit.action === "rename" ? "newName" : "name", text: t("That name is taken. Choose another.", "Ese nombre ya existe. Elige otro.") })
         return
       }
       if (res.status === 422 && edit) {
+        if (edit.action === "linkOwner") {
+          setIssue({ field: "password", text: t("Check the selected profile and its family password.",
+            "Verifica el perfil elegido y su contraseña familiar.") })
+          return
+        }
         const { field } = await res.json()
+        if (field === "confirmName" || field === "newName") {
+          setIssue({ field, text: field === "newName" ? t("Choose another member name.", "Elige otro nombre de miembro.")
+            : t("Type the exact member name.", "Escribe el nombre exacto del miembro.") })
+          return
+        }
         if (field === "name" && edit.action === "create") {
           setIssue({ field, text: t("Choose a different member name.", "Elige otro nombre de miembro.") })
           return
@@ -89,9 +115,12 @@ export default function FamilyAdmin({ changed, preview = false }: { changed: () 
       if (opening || body.action === "login") {
         setViaControl(body.action === "unlock")
       } else {
-        setMessage(t("Account updated.", "Cuenta actualizada."))
-        changed()
+        setMessage(body.action === "linkOwner"
+          ? t("Profile linked. Use your owner login from now on.", "Perfil vinculado. En adelante, usa tu cuenta de propietario.")
+          : body.action === "delete" ? t("Account deleted.", "Cuenta eliminada.")
+          : t("Account updated.", "Cuenta actualizada."))
       }
+      if (!preview && (body.action !== "unlock" || !ownerActive)) changed()
     } catch (code) {
       if (code === 401 || code === 403) {
         setAdmin(undefined)
@@ -120,15 +149,25 @@ export default function FamilyAdmin({ changed, preview = false }: { changed: () 
     setIssue(undefined)
     setMessage("")
   }
+  const profiles = admin?.accounts.filter(a => a.active && !a.owner) ?? []
+  const link = t("Link existing profile", "Vincular perfil existente")
+  const cancel = <button type="button" onClick={() => { setEdit(undefined); setError(""); setIssue(undefined) }}>
+    {t("Cancel", "Cancelar")}
+  </button>
   const create = t("Add member", "Añadir miembro")
+  const rename = t("Rename", "Cambiar nombre")
+  const remove = t("Delete account", "Eliminar cuenta")
   const reset = t("Reset password", "Cambiar contraseña")
   const restore = t("Restore", "Reactivar")
   const disable = t("Disable", "Desactivar")
   return <>
-    <button type="button" onClick={() => {
-      setOpen(true)
-      void send({ action: preview ? "preview" : "unlock" })
-    }}><span aria-hidden="true">⚙︎ </span>{t("Admin", "Administrar")}</button>
+    <div className="k-row">
+      <span id={helperId}>{t("Manage accounts", "Gestionar cuentas")}</span>
+      <button type="button" aria-describedby={helperId} onClick={() => {
+        setOpen(true)
+        void send({ action: preview ? "preview" : "unlock" })
+      }}><span aria-hidden="true">⚙︎ </span>{t("Admin", "Administrar")}</button>
+    </div>
     {open && <dialog className="k-admin" ref={dialog} aria-labelledby="family-title"
       onCancel={e => { e.preventDefault(); if (!pending) close() }}>
       <div className="k-row">
@@ -136,9 +175,10 @@ export default function FamilyAdmin({ changed, preview = false }: { changed: () 
         <button disabled={pending} onClick={close}>{admin && !preview && !viaControl ? t("Lock & close", "Bloquear y cerrar") : t("Close", "Cerrar")}</button>
       </div>
       {preview && <p className="k-demo">{t("Local demo · Read-only sample accounts.", "Demo local · Cuentas de ejemplo de solo lectura.")}</p>}
-      {admin && viaControl && <p>{t("Unlocked with your service login. Closing this panel keeps you signed in. On shared devices, sign out in ",
-        "Usaste tu sesión de servicios. Cerrar este panel mantiene tu sesión abierta. En equipos compartidos, cierra sesión en ")}
-        <a href="/">{t("Services", "Servicios")}</a>.</p>}
+      {admin && viaControl && <p>{t("Unlocked with your service login. Closing this panel keeps you signed in. On shared devices, choose Sign out of Kazoku & Services on the board.",
+        "Usaste tu sesión de servicios. Cerrar este panel mantiene tu sesión abierta. En equipos compartidos, elige Cerrar sesión en Kazoku y Servicios en el tablero.")}</p>}
+      {admin && !preview && !viaControl && <p>{t("Lock & close leaves you signed in to Kazoku. On a shared device, also choose Sign out on the board.",
+        "Bloquear y cerrar mantiene tu sesión de Kazoku abierta. En equipos compartidos, elige también Cerrar sesión en el tablero.")}</p>}
       <fieldset disabled={pending}>
         {!admin ? checking || preview ? null : <form className="k-form" onSubmit={e => {
           e.preventDefault()
@@ -146,12 +186,77 @@ export default function FamilyAdmin({ changed, preview = false }: { changed: () 
           e.currentTarget.querySelector<HTMLInputElement>("input[type=password]")!.value = ""
           void send({ action: "login", user: String(data.get("user")).trim(), password: data.get("password") })
         }}>
-          <p>{t("Use the same AnteikuNET login you use to start and stop services. Family members sign in on the board. Admin locks after 10 minutes.",
-            "Usa las mismas credenciales de AnteikuNET que usas para iniciar y detener servicios. Tu familia inicia sesión en el tablero. Este panel se bloquea en 10 minutos.")}</p>
+          <p>{t("Use the same AnteikuNET login you use to start and stop services. This also signs you in to Kazoku. Admin locks after 10 minutes.",
+            "Usa las mismas credenciales de AnteikuNET que usas para iniciar y detener servicios. También iniciarás sesión en Kazoku. Este panel se bloquea en 10 minutos.")}</p>
           <label>{t("Owner", "Propietario")}<input required name="user" autoCapitalize="none" spellCheck={false} autoComplete="section-owner username" /></label>
           <label>{t("Owner password", "Contraseña del propietario")}<input required name="password" type="password" autoComplete="section-owner current-password" /></label>
           {error && <p role="alert">{error}</p>}
           <button className="k-primary">{t("Unlock", "Desbloquear")}</button>
+        </form> : edit?.action === "delete" ? <form className="k-form" onChange={() => setIssue(undefined)} onSubmit={e => {
+          e.preventDefault()
+          const confirmName = new FormData(e.currentTarget).get("confirmName")
+          if (confirmName !== edit.name) {
+            setIssue({ field: "confirmName", text: t("Type the exact member name.", "Escribe el nombre exacto del miembro.") })
+            return
+          }
+          void send({ ...edit, confirmName })
+        }}>
+          <h3>{remove} · {edit.name}</h3>
+          <p>{t("This permanently deletes this account and every entry they created. Their other assigned tasks become unassigned. To keep their data, cancel and use Disable instead.",
+            "Se eliminarán para siempre la cuenta y todas las entradas que creó. Las demás tareas a su cargo quedarán sin asignar. Para conservar sus datos, cancela y usa Desactivar.")}</p>
+          <div>
+            <label>{t("Confirm member name", "Confirma el nombre del miembro")}
+              <input {...mark("confirmName")} required name="confirmName" autoComplete="off" spellCheck={false} autoCapitalize="none" />
+            </label>
+            {hint("confirmName")}
+          </div>
+          <div className="k-row">
+            {cancel}
+            <button className="k-danger">{t("Delete permanently", "Eliminar para siempre")}</button>
+          </div>
+        </form> : edit?.action === "rename" ? <form className="k-form" onChange={() => setIssue(undefined)} onSubmit={e => {
+          e.preventDefault()
+          void send({ ...edit, newName: new FormData(e.currentTarget).get("newName") })
+        }}>
+          <h3>{rename} · {edit.name}</h3>
+          <p>{t("The member keeps their password and entries. They’ll sign in again with the new name.",
+            "El miembro conserva su contraseña y sus entradas. Deberá iniciar sesión con el nuevo nombre.")}</p>
+          <div>
+            <label>{t("New member name", "Nuevo nombre del miembro")}
+              <input {...mark("newName")} required name="newName" defaultValue={edit.name} maxLength={64}
+                autoCapitalize="none" spellCheck={false} autoComplete="off" />
+            </label>
+            {hint("newName")}
+          </div>
+          <div className="k-row">
+            <button className="k-primary">{t("Save name", "Guardar nombre")}</button>
+            {cancel}
+          </div>
+        </form> : edit?.action === "linkOwner" ? <form className="k-form" onChange={() => setIssue(undefined)} onSubmit={e => {
+          e.preventDefault()
+          const data = new FormData(e.currentTarget)
+          e.currentTarget.querySelector<HTMLInputElement>("input[type=password]")!.value = ""
+          void send({ action: "linkOwner", name: data.get("name"), password: data.get("password") })
+        }}>
+          <h3>{link}</h3>
+          <p>{t("Choose only your own profile. You’ll keep its name, history and assignments together with your owner entries. This permanent link ends its old sessions and retires its family password.",
+            "Elige solo tu perfil. Conservarás su nombre, historial y tareas junto con tus entradas de propietario. Este vínculo permanente cierra sus sesiones anteriores y desactiva la contraseña familiar.")}</p>
+          <label>{t("Family profile", "Perfil familiar")}
+            <select required name="name" defaultValue="" autoComplete="off">
+              <option value="" disabled>{t("Choose your profile", "Elige tu perfil")}</option>
+              {profiles.map(({ name }) => <option key={name} value={name}>{name}</option>)}
+            </select>
+          </label>
+          <div>
+            <label>{t("Family password", "Contraseña familiar")}
+              <input {...mark("password")} required type="password" name="password" autoComplete="off" maxLength={1024} />
+            </label>
+            {hint("password")}
+          </div>
+          <div className="k-row">
+            <button className="k-primary">{t("Link profile permanently", "Vincular perfil permanentemente")}</button>
+            {cancel}
+          </div>
         </form> : edit ? <form className="k-form" onChange={e => {
           const name = (e.target as HTMLInputElement).name
           if (issue?.field === name || (issue?.field === "confirm" && name === "password")) setIssue(undefined)
@@ -189,21 +294,26 @@ export default function FamilyAdmin({ changed, preview = false }: { changed: () 
           </div>
           <div className="k-row">
             <button className="k-primary">{t("Save account", "Guardar cuenta")}</button>
-            <button type="button" onClick={() => { setEdit(undefined); setError("") }}>{t("Cancel", "Cancelar")}</button>
+            {cancel}
           </div>
         </form> : <>
-          <ul>{admin.accounts.map(({ name, active }) => <li key={name}>
-            <strong>{name}</strong> · {active ? t("Active", "Activo") : t("Disabled", "Inactivo")}
-            {!preview && <div className="k-row">
+          {!preview && <button className="k-primary" onClick={() => begin("create")}>+ {create}</button>}
+          <ul>{admin.accounts.map(({ name, active, owner }) => <li key={name}>
+            <strong>{name}</strong>{owner ? <span className="k-owner">{t("Owner", "Propietario")}</span>
+              : " · " + (active ? t("Active", "Activo") : t("Disabled", "Inactivo"))}
+            {owner && !preview && !admin.ownerLinked && profiles.length > 0 &&
+              <div className="k-row"><button onClick={() => begin("linkOwner")}>{link}</button></div>}
+            {!owner && !preview && <div className="k-row">
+              <button onClick={() => begin("rename", name)}>{rename}</button>
               <button onClick={() => begin(active ? "reset" : "restore", name)}>{active ? reset : restore}</button>
               {active && <button onClick={() => {
                 if (window.confirm(t(`Disable ${name}? Their data will be kept.`, `¿Desactivar a ${name}? Se conservarán sus datos.`))) {
                   void send({ action: "disable", name })
                 }
               }}>{disable}</button>}
+              <button className="k-danger" onClick={() => begin("delete", name)}>{remove}</button>
             </div>}
           </li>)}</ul>
-          {!preview && <button className="k-primary" onClick={() => begin("create")}>+ {create}</button>}
         </>}
       </fieldset>
       {error && (admin || preview) && <p role="alert">{error}</p>}

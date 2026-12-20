@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { CredentialError, derive, hashCredential, parseRecord, passwordProblem, SCRYPT, userProblem } from "./auth.mts"
 
 export type Kind = "event" | "task" | "notice"
-export interface Account { name: string; active: boolean }
+export interface Account { name: string; active: boolean; owner?: boolean }
 export interface Counts { events: number; tasks: number; notices: number }
 export type Audience = "private" | "busy" | "family" | "lan"
 export interface Item {
@@ -24,6 +24,7 @@ export interface Item {
 }
 export interface Board {
   user: string
+  ownerSource?: "services" | "owner"
   members: string[]
   csrf: string
   items: Item[]
@@ -69,6 +70,9 @@ function fields(input: Input, members: string[], now: string) {
   return { title: title.trim(), kind, audience, start, end, assignee, repeat }
 }
 
+// A space keeps this label outside the family username alphabet. Never publish the service login.
+const OWNER_LABEL = "Home owner"
+
 function openDatabase(base: string) {
   const dir = join(base, "kazoku")
   mkdirSync(dir, { recursive: true, mode: 0o700 })
@@ -87,6 +91,14 @@ function openDatabase(base: string) {
   db.exec(`
     PRAGMA busy_timeout = 1500;
     CREATE TABLE IF NOT EXISTS members (name TEXT PRIMARY KEY, credential TEXT);
+    CREATE TABLE IF NOT EXISTS owner_profile (
+      singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+      name TEXT NOT NULL REFERENCES members(name)
+    );
+    -- Enforce this at write time, including a CLI reset that began hashing before a link.
+    CREATE TRIGGER IF NOT EXISTS protect_owner_profile BEFORE UPDATE OF credential ON members
+      WHEN OLD.name IN (SELECT name FROM owner_profile)
+      BEGIN SELECT RAISE(IGNORE); END;
     CREATE TABLE IF NOT EXISTS items (
       id TEXT PRIMARY KEY, version INTEGER NOT NULL DEFAULT 1, kind TEXT NOT NULL,
       owner TEXT NOT NULL REFERENCES members(name), title TEXT NOT NULL, audience TEXT NOT NULL,
@@ -104,9 +116,82 @@ export class Household {
   }
   close() { this.db.close() }
 
+  private transaction(work: () => void) {
+    this.db.exec("BEGIN IMMEDIATE")
+    try {
+      work()
+      this.db.exec("COMMIT")
+    } catch (error) {
+      this.db.exec("ROLLBACK")
+      throw error
+    }
+  }
+
+  // Only call after owner authentication. Existing family identities are never matched by name.
+  ownerProfile() {
+    const profile = this.db.prepare("SELECT name FROM owner_profile")
+    const row = profile.get()
+    if (!row) this.transaction(() => {
+      if (profile.get()) return
+      this.db.prepare("INSERT INTO members(name) VALUES (?)").run(OWNER_LABEL)
+      this.db.prepare("INSERT INTO owner_profile VALUES (1,?)").run(OWNER_LABEL)
+    })
+    const name = String((row ?? profile.get()!).name)
+    return { name, linked: name !== OWNER_LABEL }
+  }
+
+  // Recheck the exact credential verified by authenticate(), then retire it atomically
+  // with the transfer. An old family session can never acquire the owner's private entries.
+  linkOwner(name: string, verifiedCredential: string) {
+    check(!userProblem(name) && !!verifiedCredential && !this.ownerProfile().linked)
+    this.transaction(() => {
+      check(this.db.prepare("UPDATE members SET credential=NULL WHERE name=? AND credential=?")
+        .run(name, verifiedCredential).changes)
+      check(this.db.prepare("UPDATE owner_profile SET name=? WHERE name=?").run(name, OWNER_LABEL).changes)
+      this.moveEntries(OWNER_LABEL, name)
+    })
+  }
+
+  private moveEntries(from: string, to: string) {
+    this.db.prepare(`UPDATE items SET
+      owner=CASE WHEN owner=? THEN ? ELSE owner END,
+      assignee=CASE WHEN assignee=? THEN ? ELSE assignee END,
+      version=version+1 WHERE owner=? OR assignee=?`)
+      .run(from, to, from, to, from, from)
+    this.db.prepare("DELETE FROM members WHERE name=?").run(from)
+  }
+
+  private requireFamilyMember(name: string) {
+    check(this.db.prepare("SELECT 1 FROM members WHERE name=? AND name NOT IN (SELECT name FROM owner_profile)").get(name))
+  }
+
+  renameMember(name: string, newName: string) {
+    check(!userProblem(newName), "name")
+    this.transaction(() => {
+      this.requireFamilyMember(name)
+      const raw = this.credential(name)
+      // The whole record is the session version. A round-trip rename must not revive an old session.
+      const credential = raw === null ? null : JSON.stringify({ ...JSON.parse(raw), user: newName, revision: randomUUID() })
+      check(this.db.prepare("INSERT OR IGNORE INTO members(name, credential) VALUES (?,?)").run(newName, credential).changes)
+      this.moveEntries(name, newName)
+    })
+  }
+
+  deleteMember(name: string) {
+    this.transaction(() => {
+      this.requireFamilyMember(name)
+      this.db.prepare("DELETE FROM items WHERE owner=?").run(name)
+      this.db.prepare("UPDATE items SET assignee='', version=version+1 WHERE assignee=?").run(name)
+      this.db.prepare("DELETE FROM members WHERE name=?").run(name)
+    })
+  }
+
   accounts(): Account[] {
-    return this.db.prepare("SELECT name, credential IS NOT NULL AS active FROM members ORDER BY name")
-      .all().map(row => ({ name: String(row.name), active: !!row.active }))
+    return this.db.prepare(`SELECT name, credential IS NOT NULL AS active,
+      name IN (SELECT name FROM owner_profile) AS owner FROM members ORDER BY name`)
+      .all().map(row => row.owner
+        ? { name: String(row.name), active: true, owner: true }
+        : { name: String(row.name), active: !!row.active })
   }
 
   // The CLI upserts. Web actions are conditional so a stale form cannot overwrite another account.
@@ -133,11 +218,13 @@ export class Household {
       check(this.db.prepare("UPDATE members SET credential=? WHERE name=? AND " + condition).run(encoded, name).changes)
       return
     }
-    this.db.prepare(`INSERT INTO members VALUES (?,?)
+    const result = this.db.prepare(`INSERT INTO members VALUES (?,?)
       ON CONFLICT(name) DO UPDATE SET credential=excluded.credential`).run(name, encoded)
+    if (!result.changes) throw new CredentialError("The home owner uses the AnteikuNET login")
   }
   members() {
-    return this.db.prepare("SELECT name FROM members WHERE credential IS NOT NULL ORDER BY name")
+    return this.db.prepare(`SELECT name FROM members WHERE credential IS NOT NULL
+      OR name IN (SELECT name FROM owner_profile) ORDER BY name`)
       .all().map(row => String(row.name))
   }
   credential(user: string) {

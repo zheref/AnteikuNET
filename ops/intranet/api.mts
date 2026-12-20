@@ -60,6 +60,8 @@ export interface ApiOptions {
   controller: Controller
   sessions?: Sessions
   limiter?: LoginLimiter
+  /** Clear any previous household identity when taking over a shared browser. */
+  resetCookies?: string[]
   log?: (line: string) => void
   /** How long a status snapshot is reused, so a busy page cannot flood launchctl. */
   snapshotTtlMs?: number
@@ -83,7 +85,7 @@ export class HttpError extends Error {
   }
 }
 
-export function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+export function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string | string[]> = {}): void {
   const text = body === null ? "" : JSON.stringify(body)
   res.writeHead(status, {
     ...(body === null ? {} : { "Content-Type": "application/json; charset=utf-8" }),
@@ -181,8 +183,11 @@ function clientKey(req: IncomingMessage): string {
   return req.socket.remoteAddress ?? "unknown"
 }
 
-// A delegated panel can check the current service session but cannot issue or revoke one.
-export type OwnerSession = (req: IncomingMessage, version: string) => Readonly<Session> | null
+// A delegated board can only revoke the specific active session it authenticated.
+export interface OwnerSession {
+  (req: IncomingMessage, version: string): Readonly<Session> | null
+  signOut(req: IncomingMessage, expected: Readonly<Session>): void
+}
 
 export function createApi(options: ApiOptions): ApiHandler & { ownerSession: OwnerSession } {
   const { credentials, controller } = options
@@ -265,7 +270,10 @@ export function createApi(options: ApiOptions): ApiHandler & { ownerSession: Own
     sessions.delete(previous)
     const { token, session: created } = sessions.create()
     log(`control: signed in from ${key}`)
-    send(res, 200, { signedIn: true, csrf: created.csrf }, { "Set-Cookie": sessionCookie(token, Math.floor(sessions.ttlMs / 1000), secure) })
+    const cookie = sessionCookie(token, Math.floor(sessions.ttlMs / 1000), secure)
+    send(res, 200, { signedIn: true, csrf: created.csrf }, {
+      "Set-Cookie": secure && options.resetCookies ? [cookie, ...options.resetCookies] : cookie,
+    })
   }
 
   async function signOut(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -338,7 +346,13 @@ export function createApi(options: ApiOptions): ApiHandler & { ownerSession: Own
     }
   }
 
-  const ownerSession: OwnerSession = (req, version) =>
-    req.socket instanceof TLSSocket && version === credentialVersion ? session(req).session : null
+  const ownerSession: OwnerSession = Object.assign(
+    (req: IncomingMessage, version: string) =>
+      req.socket instanceof TLSSocket && version === credentialVersion ? session(req).session : null,
+    { signOut(req: IncomingMessage, expected: Readonly<Session>) {
+      const current = session(req)
+      if (current.session === expected) sessions.delete(current.token)
+    } },
+  )
   return Object.assign(handleApi, { ownerSession })
 }
