@@ -1,5 +1,6 @@
 import * as React from "react"
 import { useLanguage } from "./Language"
+import KazokuTitle from "./KazokuTitle"
 import InstallApp from "./InstallApp"
 import SchemeToggle from "./SchemeToggle"
 
@@ -131,7 +132,7 @@ const Masthead: React.FC<MastheadProps> = ({ summary, health, lastChecked, child
       </div>
       <div className="welcome">
         <p className="welcome__date">{date}</p>
-        <p className="welcome__title">{kazoku ? "Kazoku" : t("Welcome home.", "Estás en casa.")}</p>
+        <p className="welcome__title">{kazoku ? <KazokuTitle /> : t("Welcome home.", "Estás en casa.")}</p>
         {kazoku && <a className="kazoku-back" href="/">{t("← Services", "← Servicios")}</a>}
         {summary && (
           <>

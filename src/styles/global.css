@@ -1895,6 +1895,21 @@ body {
   }
 }
 
+.kazoku-title {
+  display: grid;
+  width: fit-content;
+  justify-items: center;
+  line-height: 1.1;
+  gap: .05em;
+}
+.kazoku-title [lang="ja"] {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", serif;
+  font-size: inherit;
+  letter-spacing: normal;
+}
+.welcome__title .kazoku-title { margin-inline: auto; }
+.welcome:has(.kazoku-title) { padding-block: clamp(1rem, 1.75vw, 2rem); }
+
 .kazoku-link {
   width: min(72rem, 100% - 2rem - 2 * var(--side-inset));
   margin: 1.5rem auto;

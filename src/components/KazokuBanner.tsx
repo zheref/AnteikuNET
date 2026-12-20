@@ -2,6 +2,7 @@ import * as React from "react"
 import type { Counts } from "../../ops/intranet/household.mts"
 import { localKazokuPreview, openStudioFromDev, studioKazoku } from "../lib/kazokuPreview"
 import { useLanguage } from "./Language"
+import KazokuTitle from "./KazokuTitle"
 
 export default function KazokuBanner() {
   const { t } = useLanguage()
@@ -34,7 +35,7 @@ export default function KazokuBanner() {
     }
   }, [])
   return <a className="kazoku-link" href={openStudioFromDev() ? studioKazoku : "/kazoku/"}>
-    <strong>Kazoku{localKazokuPreview() && counts?.preview && " · Demo"}</strong>
+    <strong><KazokuTitle demo={localKazokuPreview() && counts?.preview} /></strong>
     <span>{t("Family calendar, tasks & notices", "Calendario familiar, tareas y avisos")}</span>
     {counts === undefined && <span className="kazoku-badges" aria-hidden="true"><span /><span /><span /></span>}
     {counts && <span className="kazoku-badges">

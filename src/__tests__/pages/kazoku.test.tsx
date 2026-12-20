@@ -1,6 +1,7 @@
 import * as React from "react"
 import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import KazokuBanner from "../../components/KazokuBanner"
+import Masthead from "../../components/Masthead"
 import FamilyAdmin from "../../components/FamilyAdmin"
 import { LanguageProvider } from "../../components/Language"
 import Kazoku from "../../pages/kazoku"
@@ -22,6 +23,21 @@ function enter(label: string, value: string) {
 beforeEach(() => {
   localStorage.clear()
   globalThis.fetch = mock.mockReset()
+})
+
+test("Kazoku keeps its Japanese subtitle on the board and home link in both languages", () => {
+  render(<LanguageProvider><Masthead kazoku /><KazokuBanner /></LanguageProvider>)
+  const header = screen.getByRole("banner")
+  const link = screen.getByRole("link", { name: /Kazoku/ })
+  for (const [language, description] of [["English", "Family calendar"], ["Español", "Calendario familiar"]]) {
+    click(language)
+    expect(link).toHaveAccessibleName(new RegExp("Kazoku 家族 " + description))
+    for (const area of [header, link]) {
+      const subtitle = within(area).getByText("家族")
+      expect(subtitle).toHaveAttribute("lang", "ja")
+      expect(subtitle.previousElementSibling).toHaveTextContent("Kazoku")
+    }
+  }
 })
 
 test("visitors can sign in and out, using local requests without saved board data", async () => {
