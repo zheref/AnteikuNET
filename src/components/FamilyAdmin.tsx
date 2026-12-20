@@ -219,8 +219,11 @@ export default function FamilyAdmin({ changed, preview = false, ownerActive = fa
           void send({ ...edit, newName: new FormData(e.currentTarget).get("newName") })
         }}>
           <h3>{rename} · {edit.name}</h3>
-          <p>{t("The member keeps their password and entries. They’ll sign in again with the new name.",
-            "El miembro conserva su contraseña y sus entradas. Deberá iniciar sesión con el nuevo nombre.")}</p>
+          <p>{admin.accounts.find(account => account.name === edit.name)?.active
+            ? t("The member keeps their password and entries. They’ll sign in again with the new name.",
+              "El miembro conserva su contraseña y sus entradas. Deberá iniciar sesión con el nuevo nombre.")
+            : t("The member keeps their entries. The account stays disabled until you choose Restore and set a new password.",
+              "El miembro conserva sus entradas. La cuenta seguirá inactiva hasta que elijas Reactivar y establezcas una contraseña nueva.")}</p>
           <div>
             <label>{t("New member name", "Nuevo nombre del miembro")}
               <input {...mark("newName")} required name="newName" defaultValue={edit.name} maxLength={64}

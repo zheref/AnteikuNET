@@ -2,6 +2,7 @@ import * as React from "react"
 import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import KazokuBanner from "../../components/KazokuBanner"
 import FamilyAdmin from "../../components/FamilyAdmin"
+import { LanguageProvider } from "../../components/Language"
 import Kazoku from "../../pages/kazoku"
 
 const guest = { user: "", members: [], items: [], today: "2031-01-01", zone: "America/Bogota", csrf: "" }
@@ -97,6 +98,25 @@ test("assign, claim, complete, reopen and remove tasks with version checks", asy
   click("Delete")
   await screen.findByText("No tasks due.")
   confirm.mockRestore()
+})
+
+test("a visible tab keeps private drafts only for the original session even when a name is reused", async () => {
+  reply(member)
+  render(<Kazoku />)
+  await screen.findByText("Tasks")
+  click("+ Add event")
+  enter("Title", "Private appointment")
+
+  reply({ ...member, items: [task] })
+  await act(async () => { document.dispatchEvent(new Event("visibilitychange")) })
+  expect(screen.getByText("Laundry")).toBeVisible()
+  expect(screen.getByLabelText("Title")).toHaveValue("Private appointment")
+
+  reply({ ...member, csrf: "different-session" })
+  await act(async () => { document.dispatchEvent(new Event("visibilitychange")) })
+  expect(screen.getByText("Tasks")).toBeVisible()
+  expect(screen.queryByDisplayValue("Private appointment")).toBeNull()
+  expect(screen.getByText("+ Add event")).toBeVisible()
 })
 
 test("failed requests hide private content and retry uses the current identity", async () => {
@@ -343,6 +363,20 @@ describe("owner access and local preview", () => {
     expect(JSON.stringify(localStorage)).not.toContain("old password")
   })
 
+  test.each([
+    ["en", "Admin", "Rename", /keeps their entries.*stays disabled.*Restore.*new password/],
+    ["es", "Administrar", "Cambiar nombre", /conserva sus entradas.*seguirá inactiva.*Reactivar.*contraseña nueva/],
+  ] as const)("renaming a disabled account explains how to restore access in %s", async (lang, admin, rename, guidance) => {
+    localStorage.setItem("anteiku.language", lang)
+    render(<LanguageProvider><FamilyAdmin changed={jest.fn()} ownerActive /></LanguageProvider>)
+    reply({ signedIn: true, csrf: "service-token", services: [] })
+    reply({ csrf: "panel-token", expires: Date.now() + 600000, accounts: [{ name: "Sam", active: false }] })
+    click(admin)
+    await screen.findByText("Sam")
+    click(rename)
+    expect(screen.getByText(guidance)).toBeVisible()
+  })
+
   test("only members can be renamed or permanently deleted after exact confirmation", async () => {
     const changed = jest.fn()
     const owner = { name: "Home owner", active: true, owner: true }
@@ -354,6 +388,7 @@ describe("owner access and local preview", () => {
     expect(await screen.findByText("+ Add member")).toBeVisible()
     expect(screen.getByText("Manage accounts")).toBeVisible()
     click("Rename")
+    expect(screen.getByText(/keeps their password and entries/)).toBeVisible()
     enter("New member name", "Home owner")
     reply({}, 409)
     click("Save name")

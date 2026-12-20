@@ -239,7 +239,9 @@ test("a live service login opens the board and separately unlocks the panel with
     expect((await family(undefined, delegated)).board.user).toBe("Home owner")
     expect((await admin(create, { ...delegated, cookie: panel.cookie })).status).toBe(401)
     expect((await admin(create, { ...headers, cookie: delegated.cookie })).status).toBe(403)
-    expect((await admin(create, delegated)).status).toBe(200)
+    const created = await admin(create, delegated)
+    expect(created.status).toBe(200)
+    delegated["x-csrf-token"] = created.board.csrf
     expect((await admin({ action: "logout" }, delegated)).status).toBe(204)
     expect((await status(undefined, { cookie })).board.signedIn).toBe(true)
     expect((await admin(create, delegated)).status).toBe(401)
@@ -313,17 +315,24 @@ test("only a distinct owner session can create, reset, disable and restore a mem
         expect(response.board).toEqual({ field })
       }
     }
-    expect((await admin(create, headers)).status).toBe(200)
+    const created = await admin(create, headers)
+    expect(created.status).toBe(200)
+    headers["x-csrf-token"] = created.board.csrf
     expect((await admin(create, headers)).status).toBe(409)
     const sam = await family({ action: "login", user: "Sam", password })
     expect(sam.board.user).toBe("Sam")
-    expect((await admin({ ...create, action: "reset" }, headers)).status).toBe(200)
+    const reset = await admin({ ...create, action: "reset" }, headers)
+    expect(reset.status).toBe(200)
+    headers["x-csrf-token"] = reset.board.csrf
     expect((await family(undefined, { cookie: sam.cookie })).board.user).toBe("")
     const disabled = await admin({ name: "Sam", action: "disable" }, headers)
+    headers["x-csrf-token"] = disabled.board.csrf
     expect(disabled.board.accounts[2]).toEqual({ name: "Sam", active: false })
     expect(db.members()).toEqual(["Home owner", "Luz"])
     expect((await admin(create, headers)).status).toBe(409)
-    expect((await admin({ ...create, action: "restore" }, headers)).status).toBe(200)
+    const restored = await admin({ ...create, action: "restore" }, headers)
+    expect(restored.status).toBe(200)
+    headers["x-csrf-token"] = restored.board.csrf
     expect((await admin({ action: "logout" }, headers)).cookie).toContain("Max-Age=0")
     expect((await admin(create, headers)).status).toBe(401)
     const fresh = await admin({ action: "login", user: "Studio", password })
@@ -483,6 +492,7 @@ test("only a verified active member can be linked once, retiring old board sessi
     expect((await admin({ ...link, password: "wrong" }, headers))).toMatchObject({ status: 422, board: { field: "password" } })
     expect((await family(undefined, headers)).board.items).toEqual([])
     const linked = await admin(link, headers)
+    headers["x-csrf-token"] = linked.board.csrf
     expect(linked.board).toMatchObject({ ownerLinked: true, accounts: [{ name: "Luz", owner: true, active: true }] })
     expect((await family(undefined, headers)).board).toMatchObject({ user: "Luz", ownerSource: "owner", items: [{ title: event.title }] })
     expect((await family(undefined, { cookie: member.header })).board.user).toBe("")
@@ -507,7 +517,9 @@ test("only an owner can rename or confirm permanent member deletion and the owne
       expect((await admin({ ...action, name: "Home owner", confirmName: "Home owner" }, headers)).status).toBe(409)
     }
     expect(await admin({ ...rename, newName: "bad name" }, headers)).toMatchObject({ status: 422, board: { field: "newName" } })
-    expect((await admin(rename, headers)).status).toBe(200)
+    const updated = await admin(rename, headers)
+    expect(updated.status).toBe(200)
+    headers["x-csrf-token"] = updated.board.csrf
     expect((await family(undefined, { cookie: member.header })).board.user).toBe("")
     const renamed = await family({ action: "login", user: "Sam", password })
     expect(renamed.board.user).toBe("Sam")
@@ -516,5 +528,27 @@ test("only an owner can rename or confirm permanent member deletion and the owne
     expect((await admin(remove, headers)).status).toBe(200)
     expect((await family(undefined, { cookie: renamed.header })).board.user).toBe("")
     expect(db.members()).toEqual(["Home owner"])
+  } finally { close() }
+})
+
+test("stale admin forms cannot delete a different account that acquired the same name", async () => {
+  const { admin, login, close } = await ownerClients()
+  try {
+    await db.setMember("Sam", password)
+    db.change("Sam", event)
+    const first = await admin(login)
+    const second = await admin(login)
+    const stale = { cookie: first.header, "x-csrf-token": first.board.csrf }
+    const current = { cookie: second.header, "x-csrf-token": second.board.csrf }
+    const remove = { action: "delete", name: "Luz", confirmName: "Luz" }
+    const moved = await admin({ action: "rename", name: "Luz", newName: "Lisa" }, current)
+    expect(moved.status).toBe(200)
+    const replaced = await admin({ action: "rename", name: "Sam", newName: "Luz" },
+      { ...current, "x-csrf-token": moved.board.csrf })
+    expect(replaced.status).toBe(200)
+    expect((await admin(remove, stale)).status).toBe(401)
+    expect((await admin(remove, current)).status).toBe(403)
+    expect(db.members()).toEqual(["Home owner", "Lisa", "Luz"])
+    expect(db.items("Luz")).toEqual([expect.objectContaining({ owner: "Luz", title: event.title })])
   } finally { close() }
 })

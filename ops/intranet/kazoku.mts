@@ -53,7 +53,7 @@ export function createKazoku(
   // The service token never becomes a board token. The CSRF and the right to use
   // it are attached to the original in-memory session, not the member's name.
   const boardTokens = new WeakMap<Readonly<Session>, string>()
-  const grants = new WeakMap<Session, { version: string; source: "services" | "owner"; parent: Readonly<Session> }>()
+  let grants = new WeakMap<Session, { version: string; source: "services" | "owner"; parent: Readonly<Session> }>()
   const limiter = new LoginLimiter()
   let pending = 0
   let adminBusy = false
@@ -147,7 +147,7 @@ export function createKazoku(
           const parent = grant.source === "services" ? ownerSession?.(req, version) : sessions.get(token)
           return grant.parent === parent
         }
-        if (!session || !active()) throw new HttpError(401, "Owner required")
+        if (!session || !grant || !active()) throw new HttpError(401, "Owner required")
         if (typeof csrf !== "string" || !sameSecret(csrf, session.csrf)) throw new HttpError(403, "Refresh")
         if (body.action === "logout") {
           admins.delete(previous)
@@ -176,6 +176,10 @@ export function createKazoku(
           if (typeof password !== "string") throw new InvalidChange("password")
           await db.setMember(name, password, action)
         } else throw new HttpError(400, "Invalid action")
+        // Names can be reassigned. Only the updated roster returned below may
+        // authorize another edit, even from a second tab using this same cookie.
+        grants = new WeakMap([[session, grant]])
+        session.csrf = randomBytes(32).toString("base64url")
       }
       const { linked } = db.ownerProfile()
       send(res, 200, { accounts: db.accounts(), ownerLinked: linked, csrf: session.csrf, expires: session.expires })

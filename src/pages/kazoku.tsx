@@ -212,8 +212,8 @@ function Hub() {
       </div>
       {!board.user && <p className="k-hint">{t("Use your family login or your AnteikuNET owner login to open the board.",
         "Usa tu cuenta familiar o la cuenta del propietario de AnteikuNET para abrir el tablero.")}</p>}
-      {/* Drop private drafts on an identity change while keeping the owner dialog open. */}
-      <div className="k-grid" key={`${board.ownerSource ?? "member"}:${board.user}`}>
+      {/* A new session can reuse the same name. Drop its predecessor’s drafts but keep Admin open. */}
+      <div className="k-grid" key={`${board.ownerSource ?? "member"}:${board.user}:${board.csrf}`}>
         <Section board={board} kind="event" submit={submit} />
         {board.user && <div className="k-stack">
           <Section board={board} kind="task" submit={submit} />
