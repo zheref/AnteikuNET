@@ -285,7 +285,7 @@ before posting LAN-visible information. A visitor needs no account to see these 
   No external calendar or cloud service is contacted by Kazoku. Back up the
   database locally with SQLite backup before removal. **Uninstall --purge deletes it.**
 
-### Mirror one Apple Calendar
+### Mirror Apple calendars
 
 Build the menu bar app locally on macOS 14 or newer with `sh ops/calendar/build.sh`.
 In Finder, copy **Reports/Kazoku Calendar.app** to Applications before first
@@ -295,15 +295,25 @@ local ad hoc signature. macOS may ask for permission again after a rebuild.
 1. Grant **Full Access** to Calendars when prompted. Apple requires this for
    reading events. The companion only reads. No calendar URL, public subscription,
    external server or Apple password is needed.
-2. Choose the calendar by account and name and click **Share**. Every title and
-   time on this calendar, **including private appointments**, is visible to
-   signed-in family. Choose a dedicated calendar if some titles must stay private.
-   Visitors see the aggregate count. Notes, locations, invitees and links are
-   excluded. Make changes in Apple Calendar. Events created in Kazoku stay local.
-3. Keep the app running while logged in. Add it to **System Settings → General →
-   Login Items** for automatic startup. Use **☕ Kazoku** for sync status, a
-   manual refresh, changing calendars or **Stop sharing**. Quit removes the
-   snapshot but remembers the selection. Stop sharing also forgets the selection.
+2. Check one or more calendars by account and name, then click **Share**.
+   Signed-in family can see every event title and time on those calendars for
+   the next 90 days, **including private appointments**. Visitors see only
+   the aggregate count. The snapshot excludes calendar names and identifiers,
+   notes, locations, invitees and links. Edit mirrored events in Apple Calendar.
+   Events created in Kazoku stay local.
+3. To change your selection, open **☕ Kazoku → Choose calendars…**. Only saved
+   calendars start checked, including any calendar chosen in version 1.0.
+   **Share** replaces the selection with the checked calendars. **Cancel**
+   leaves it unchanged. **Stop sharing** clears the selection and the snapshot.
+4. Keep the app running while logged in. Add it to **System Settings → General →
+   Login Items** for automatic startup. Use **☕ Kazoku** to check sync status
+   or choose **Sync now**. **Quit** removes the snapshot and remembers the selection.
+
+The companion combines events in start-time order, keeping separate events
+even if their titles and times match. If some calendars become unavailable,
+the menu shows how many remain available and only those sync. If none are
+available, the app clears the snapshot. Saved calendars resume syncing when
+they return unless you changed the selection or stopped sharing.
 
 The companion reads the next 90 days on change, on wake and every minute. It
 replaces a private `calendar.json` beside the database. The API rejects files

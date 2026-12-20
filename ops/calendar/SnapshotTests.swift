@@ -2,8 +2,53 @@ import Foundation
 
 @main
 struct SnapshotTests {
+    static func testCalendarSelection() {
+        let suite = "kazoku-tests." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        precondition(CalendarSelection.load(from: defaults).isEmpty)
+        defaults.set("", forKey: "calendar")
+        precondition(CalendarSelection.load(from: defaults).isEmpty)
+        defaults.set("legacy", forKey: "calendar")
+        precondition(CalendarSelection.load(from: defaults) == ["legacy"])
+        defaults.set(["home", 1] as [Any], forKey: "calendars")
+        precondition(CalendarSelection.load(from: defaults).isEmpty)
+        defaults.set([String](), forKey: "calendars")
+        precondition(CalendarSelection.load(from: defaults).isEmpty)
+
+        let ids = ["work", "", "missing", "home", "work", "  "]
+        let expected = ["work", "missing", "home"]
+        defaults.set(ids, forKey: "calendars")
+        precondition(CalendarSelection.load(from: defaults) == expected)
+        CalendarSelection.save(ids, to: defaults)
+        precondition(defaults.object(forKey: "calendar") == nil)
+        precondition(defaults.stringArray(forKey: "calendars") == expected)
+
+        let available = ["home": 1, "work": 2, "other": 3]
+        var lookedUp = [String]()
+        func lookup(_ id: String) -> Int? {
+            lookedUp.append(id)
+            return available[id]
+        }
+        precondition(CalendarSelection.resolve(ids, lookup: lookup) == [2, 1])
+        precondition(lookedUp == expected)
+        precondition(CalendarSelection.resolve(["missing"], lookup: lookup).isEmpty)
+        lookedUp.removeAll()
+        precondition(CalendarSelection.resolve([], lookup: lookup).isEmpty && lookedUp.isEmpty)
+
+        CalendarSelection.save([], to: defaults)
+        precondition(CalendarSelection.load(from: defaults).isEmpty)
+        defaults.set("legacy", forKey: "calendar")
+        CalendarSelection.clear(from: defaults)
+        precondition(defaults.object(forKey: "calendar") == nil)
+        precondition(defaults.object(forKey: "calendars") == nil)
+        print("PASS · calendar selection, legacy preferences, missing calendars and stop")
+    }
+
     static func main() throws {
         umask(0o077)
+        testCalendarSelection()
         let manager = FileManager.default
         let base = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? manager.removeItem(at: base) }

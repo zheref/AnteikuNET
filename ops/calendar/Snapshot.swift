@@ -1,5 +1,38 @@
 import Foundation
 
+enum CalendarSelection {
+    private static let key = "calendars"
+    private static let legacyKey = "calendar"
+
+    private static func normalized(_ ids: [String]) -> [String] {
+        var seen = Set<String>()
+        return ids.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && seen.insert($0).inserted }
+    }
+
+    static func load(from defaults: UserDefaults) -> [String] {
+        // An empty or invalid selection must never reactivate a previous calendar.
+        if let value = defaults.object(forKey: key) {
+            return normalized(value as? [String] ?? [])
+        }
+        guard let id = defaults.object(forKey: legacyKey) as? String else { return [] }
+        return normalized([id])
+    }
+
+    static func save(_ ids: [String], to defaults: UserDefaults) {
+        defaults.set(normalized(ids), forKey: key)
+        defaults.removeObject(forKey: legacyKey)
+    }
+
+    static func clear(from defaults: UserDefaults) {
+        defaults.removeObject(forKey: legacyKey)
+        defaults.removeObject(forKey: key)
+    }
+
+    static func resolve<T>(_ ids: [String], lookup: (String) -> T?) -> [T] {
+        normalized(ids).compactMap(lookup)
+    }
+}
+
 // Only these fields cross from the logged-in Mac session to the local dashboard.
 struct Entry: Codable {
     let title: String
