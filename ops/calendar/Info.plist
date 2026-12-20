@@ -18,6 +18,6 @@
   </array>
   <key>LSUIElement</key><true/>
   <key>NSCalendarsFullAccessUsageDescription</key>
-  <string>Kazoku reads your chosen calendars to show titles and times to signed-in family on your home network. It never edits your calendars.</string>
+  <string>The Kazoku dashboard owner can see all calendar and account names and choose calendars to share from any device on your home network. Kazoku shows signed-in family the event titles and times from shared calendars. It never edits your calendars.</string>
 </dict>
 </plist>

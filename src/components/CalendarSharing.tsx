@@ -11,14 +11,27 @@ export default function CalendarSharing({ csrf, changed }: { csrf: string; chang
   const [pending, setPending] = React.useState<Action>()
   const [selection, setSelection] = React.useState<CalendarPickerState>()
   const [confirmStop, setConfirmStop] = React.useState(false)
-  const [error, setError] = React.useState("")
-  const [result, setResult] = React.useState("")
+  const [error, setError] = React.useState<{ action: Action; code: unknown }>()
+  const [result, setResult] = React.useState<"stopped" | "synced" | "pending">()
   const title = t("Choose calendars", "Elegir calendarios")
   const writing = pending === "share" || pending === "stop"
   const [ids, setIds] = React.useState<number[]>([])
   const saved = selection && (selection.sharing || selection.missing > 0 || selection.calendars.some(c => c.selected))
   const permission = t("On the Mac Studio, allow Kazoku full access in System Settings → Privacy & Security → Calendars.",
     "En el Mac Studio, permite el acceso completo de Kazoku en Configuración del Sistema → Privacidad y seguridad → Calendarios.")
+
+  const cleanupWarning = t("Previously shared events may remain visible for up to 5 minutes after sharing stops.",
+    "Los eventos compartidos pueden seguir visibles hasta 5 minutos después de dejar de compartir.")
+  const sessionError = error?.code === 401 || error?.code === 403
+  const message = (code: unknown) => {
+    if (sessionError) return t("Refresh Kazoku and sign in as the owner.", "Actualiza Kazoku e inicia sesión como propietario.")
+    if (code === 409 || code === 422) return t("The list changed. Reload and check your selection.", "La lista cambió. Recarga y revisa la selección.")
+    if (code === "permission") return permission
+    if (code === "offline") return t("Open the Kazoku menu bar app on the Mac Studio, then reload.", "Abre Kazoku en la barra de menús del Mac Studio y recarga.")
+    if (code === "busy") return t("Kazoku is busy on the Mac Studio. Try again shortly.", "Kazoku está ocupado en el Mac Studio. Vuelve a intentarlo en un momento.")
+    if (error?.action === "stop") return t("Couldn’t confirm that sharing stopped.", "No se pudo confirmar si se dejó de compartir.")
+    return t("Couldn’t confirm sharing. Check home Wi-Fi and reload.", "No se pudo confirmar el estado. Revisa la red de casa y recarga.")
+  }
 
   const clear = React.useCallback(() => {
     active.current?.abort()
@@ -27,7 +40,7 @@ export default function CalendarSharing({ csrf, changed }: { csrf: string; chang
     setIds([])
     setSelection(undefined)
     setConfirmStop(false)
-    setError("")
+    setError(undefined)
   }, [])
   React.useEffect(() => {
     const hide = () => {
@@ -50,8 +63,8 @@ export default function CalendarSharing({ csrf, changed }: { csrf: string; chang
     active.current = controller
     const timer = window.setTimeout(() => controller.abort(), 10000)
     setPending(action)
-    setError("")
-    setResult("")
+    setError(undefined)
+    setResult(undefined)
     try {
       const body = action === "list" ? { action } : { action, revision: selection?.revision, ids: action === "share" ? ids : undefined }
       const response = await fetch("/api/kazoku/calendars", {
@@ -64,27 +77,21 @@ export default function CalendarSharing({ csrf, changed }: { csrf: string; chang
       }
       const next: CalendarPickerState = await response.json()
       if (active.current !== controller) return
-      if (action === "list") {
+      if (action === "list" || next.cleanupPending) {
+        setConfirmStop(false)
         setIds(next.calendars.filter(c => c.selected).map(c => c.id))
         setSelection(next)
       } else {
         dialog.current?.close()
         clear()
-        setResult(action === "stop" ? t("Calendar sharing stopped.", "Dejaste de compartir calendarios.")
-          : next.sharing && next.synced ? t("Calendars shared and synced.", "Calendarios compartidos y sincronizados.")
-          : t("Selection saved. Sync pending on the Mac Studio.", "Selección guardada. Sincronización pendiente en el Mac Studio."))
-        changed()
+        setResult(action === "stop" ? "stopped" : next.sharing && next.synced ? "synced" : "pending")
       }
+      if (action !== "list") changed()
     } catch (code) {
       if (active.current !== controller) return
       setSelection(undefined)
       setConfirmStop(false)
-      setError(code === 401 || code === 403 ? "session"
-        : code === 409 || code === 422 ? t("The list changed. Reload and check your selection.", "La lista cambió. Recarga y revisa la selección.")
-        : code === "permission" ? permission
-        : code === "offline" ? t("Open the Kazoku menu bar app on the Mac Studio, then reload.", "Abre Kazoku en la barra de menús del Mac Studio y recarga.")
-        : code === "busy" ? t("Kazoku is busy on the Mac Studio. Try again shortly.", "Kazoku está ocupado en el Mac Studio. Vuelve a intentarlo en un momento.")
-        : t("Couldn’t confirm sharing. Check home Wi-Fi and reload.", "No se pudo confirmar el estado. Revisa la red de casa y recarga."))
+      setError({ action, code })
     } finally {
       window.clearTimeout(timer)
       if (active.current === controller) {
@@ -96,7 +103,9 @@ export default function CalendarSharing({ csrf, changed }: { csrf: string; chang
 
   return <div className="k-calendar-picker">
     <button aria-haspopup="dialog" onClick={() => { dialog.current?.showModal(); void request("list") }}>{title}</button>
-    {result && <span role="status">{result}</span>}
+    {result && <span role="status">{result === "stopped" ? t("Calendar sharing stopped.", "Dejaste de compartir calendarios.")
+      : result === "synced" ? t("Calendars shared and synced.", "Calendarios compartidos y sincronizados.")
+      : t("Selection saved. Sync pending on the Mac Studio.", "Selección guardada. Sincronización pendiente en el Mac Studio.")}</span>}
     <dialog className="k-calendars" ref={dialog} aria-labelledby="cal-title"
       onClose={() => { if (!dialog.current?.open) clear() }} onCancel={e => { if (writing) e.preventDefault() }}>
       <div className="k-row">
@@ -105,14 +114,17 @@ export default function CalendarSharing({ csrf, changed }: { csrf: string; chang
       </div>
       {pending && <span role="status">{pending === "list" ? t("Loading Apple calendars…", "Cargando calendarios de Apple…")
         : t("Updating sharing…", "Actualizando…")}</span>}
-      {error === "session" ? <>
-        <div role="alert">{t("Refresh Kazoku and sign in as the owner.", "Actualiza Kazoku e inicia sesión como propietario.")}</div>
-        <button onClick={() => { dialog.current?.close(); clear(); changed() }}>{t("Refresh Kazoku", "Actualizar Kazoku")}</button>
-      </> : error && <div role="alert">{error}</div>}
+      {error && <div role="alert">
+        {message(error.code)}
+        {error.action === "stop" && <> {t("Reload to verify that sharing stopped.", "Recarga para comprobar si se dejó de compartir.")} {cleanupWarning}</>}
+      </div>}
+      {sessionError && <button onClick={() => { dialog.current?.close(); clear(); changed() }}>{t("Refresh Kazoku", "Actualizar Kazoku")}</button>}
       {selection && !confirmStop && <>
         {saved && <span className="k-cal-state">{!selection.sharing ? t("Sharing paused", "En pausa")
           : selection.synced ? t("Sharing · Synced", "Compartiendo · Sincronizado")
           : t("Sharing · Sync pending", "Compartiendo · Sincronización pendiente")}</span>}
+        {selection.cleanupPending && <div role="alert">{cleanupWarning} {t(
+          "Choose Stop sharing again to retry removal.", "Vuelve a elegir Dejar de compartir para intentar eliminarlos.")}</div>}
         {!selection.authorized ? <div role="alert">{permission}</div> : <>
           {selection.missing > 0 && <div role="alert">{t(
             "Some saved calendars are unavailable. Sharing keeps only those checked below.",
@@ -132,7 +144,7 @@ export default function CalendarSharing({ csrf, changed }: { csrf: string; chang
               onClick={() => request("share")}>{t("Share selected", "Compartir selección")} · {ids.length}</button>
           </>}
         </>}
-        {saved && <button className="k-danger" disabled={writing}
+        {(saved || selection.cleanupPending) && <button className="k-danger" disabled={writing}
           onClick={() => setConfirmStop(true)}>{t("Stop sharing", "Dejar de compartir")}</button>}
       </>}
       {confirmStop && <>
@@ -141,8 +153,8 @@ export default function CalendarSharing({ csrf, changed }: { csrf: string; chang
         <button className="k-danger" disabled={writing} onClick={() => request("stop")}>{t("Confirm stop", "Confirmar y dejar de compartir")}</button>
         <button disabled={writing} onClick={() => setConfirmStop(false)}>{t("Back", "Volver")}</button>
       </>}
-      {(selection || error) && !pending && !confirmStop && error !== "session" && <>
-        {(error || !selection?.authorized || !selection.calendars.length || selection.missing > 0) &&
+      {(selection || error) && !pending && !confirmStop && !sessionError && <>
+        {(error || !selection?.authorized || !selection.calendars.length || selection.missing > 0 || selection.cleanupPending) &&
           <button onClick={() => { setSelection(undefined); void request("list") }}>{t("Reload calendars", "Recargar calendarios")}</button>}
         <details>
           <summary>{t("Mac Studio setup", "Configurar el Mac Studio")}</summary>

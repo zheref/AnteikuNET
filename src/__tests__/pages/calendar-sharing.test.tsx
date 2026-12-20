@@ -73,6 +73,19 @@ test("share sends only selected IDs and revision, then refreshes the board and c
   expect(screen.queryByText("Cloud · Home")).toBeNull()
 })
 
+test("the sharing confirmation follows language changes without another request", async () => {
+  await open()
+  reply(list)
+  reply(owner)
+  click("Share selected · 1")
+  const status = await screen.findByText("Calendars shared and synced.")
+  click("Español")
+  expect(status).toHaveTextContent("Calendarios compartidos y sincronizados.")
+  click("English")
+  expect(status).toHaveTextContent("Calendars shared and synced.")
+  expect(mock).toHaveBeenCalledTimes(4)
+})
+
 test("an empty draft never stops a saved paused selection without explicit confirmation", async () => {
   await open({ ...list, synced: false, sharing: false })
   expect(screen.getByText("Sharing paused")).toBeVisible()
@@ -88,6 +101,39 @@ test("an empty draft never stops a saved paused selection without explicit confi
   sent({ action: "stop", revision: list.revision })
   expect(await screen.findByText("Calendar sharing stopped.")).toBeVisible()
   expect(mock).toHaveBeenLastCalledWith("/api/kazoku", expect.objectContaining({ method: "GET" }))
+})
+
+test.each(["en", "es"])("a failed stop can retry cleanup after reload even with no saved calendars in %s", async lang => {
+  const es = lang === "es"
+  const stop = es ? "Dejar de compartir" : "Stop sharing"
+  const confirm = es ? "Confirmar y dejar de compartir" : "Confirm stop"
+  const pending = { ...list, revision: "65bc41b0-0233-4c1e-aac8-b31dcb546fff",
+    sharing: false, synced: false, calendars: [], cleanupPending: true }
+  const cleared = { ...pending, cleanupPending: false }
+  localStorage.setItem("anteiku.language", lang)
+  reply(owner)
+  render(<Kazoku />)
+  const choose = await screen.findByRole("button", { name: es ? "Elegir calendarios" : "Choose calendars" })
+  reply(list)
+  fireEvent.click(choose)
+  fireEvent.click(await screen.findByRole("button", { name: stop }))
+  reply({ error: "failed" }, 503)
+  await act(async () => click(confirm))
+  expect(await screen.findByRole("alert")).toHaveTextContent(es ? /Recarga.*5 minutos/ : /Reload.*5 minutes/)
+  expect(screen.queryByText("Cloud · Home")).toBeNull()
+  reply(pending)
+  await act(async () => click(es ? "Recargar calendarios" : "Reload calendars"))
+  expect(screen.getByRole("alert")).toHaveTextContent(es ? /5 minutos.*Dejar de compartir/ : /5 minutes.*Stop sharing/)
+  click(stop)
+  reply(cleared)
+  reply(owner)
+  click(confirm)
+  sent({ action: "stop", revision: pending.revision })
+  expect(await screen.findByText(es ? "Dejaste de compartir calendarios." : "Calendar sharing stopped.")).toBeVisible()
+  reply(cleared)
+  await act(async () => { fireEvent.click(choose) })
+  expect(screen.queryByRole("alert")).toBeNull()
+  expect(screen.queryByRole("button", { name: stop })).toBeNull()
 })
 
 test.each([

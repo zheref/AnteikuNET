@@ -21,6 +21,7 @@ struct CalendarControlTests {
         var allowed = true
         var synced = false
         var failed = false
+        var cleanupPending = false
         var writes = 0
         func request(_ action: String = "list", _ revision: String? = nil, _ ids: [Any]? = nil) -> Object {
             var command: Object = ["action": action]
@@ -28,10 +29,11 @@ struct CalendarControlTests {
             command["ids"] = ids
             let reply = control.respond(try! JSONSerialization.data(withJSONObject: command), read: {
                 (CalendarCatalog(rows: allowed ? rows : [], selection: selection, authorized: allowed,
-                                 enabled: launch.canSync), synced)
+                                 enabled: launch.canSync, cleanupPending: cleanupPending), synced)
             }, apply: { ids in
                 writes += 1
                 selection = ids
+                cleanupPending = ids.isEmpty && failed
                 if !ids.isEmpty {
                     precondition(launch.beginChoosing())
                     launch.confirmShare()
@@ -73,9 +75,16 @@ struct CalendarControlTests {
         allowed = false
         precondition(request()["missing"] as? Int == 2 && (request()["calendars"] as! [Object]).isEmpty)
         precondition(request("share", revision(), [1])["error"] as? String == "permission")
-        precondition(request("stop", revision())["sharing"] as? Bool == false && selection.isEmpty)
         failed = true
-        precondition(request("stop", revision())["error"] as? String == "failed")
+        let beforeStop = revision()
+        precondition(request("stop", beforeStop)["error"] as? String == "failed" && selection.isEmpty)
+        let reloaded = request()
+        precondition(reloaded["cleanupPending"] as? Bool == true && reloaded["sharing"] as? Bool == false)
+        precondition(reloaded["missing"] as? Int == 0 && reloaded["revision"] as? String != beforeStop)
+        failed = false
+        let retry = request("stop", reloaded["revision"] as? String)
+        precondition(retry["cleanupPending"] as? Bool == false && retry["sharing"] as? Bool == false)
+        precondition(selection.isEmpty && request()["cleanupPending"] as? Bool == false)
 
         allowed = true
         rows = [CalendarRow(id: "private-a", label: String(repeating: "🗓", count: 513))]

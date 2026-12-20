@@ -76,6 +76,7 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
     private var socket: CalendarSocket?
     private let control = CalendarControl()
     private var synced = false
+    private var cleanupPending = false
     private var timer: Timer?
     private var note = ""
     private var spanish: Bool { Locale.preferredLanguages.first?.hasPrefix("es") == true }
@@ -178,7 +179,7 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
     private func state() -> (CalendarCatalog, Bool) {
         let allowed = authorized
         let catalog = CalendarCatalog(rows: allowed ? calendarRows() : [], selection: selection,
-                                      authorized: allowed, enabled: launch.canSync)
+                                      authorized: allowed, enabled: launch.canSync, cleanupPending: cleanupPending)
         return (catalog, synced)
     }
 
@@ -201,8 +202,10 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
         synced = false
         do {
             try snapshot.clear()
+            cleanupPending = false
             return true
         } catch {
+            cleanupPending = true
             note = t("Could not remove calendar copy · visible for up to 5 min",
                      "No se pudo borrar la copia · visible hasta 5 min")
             if warn {
@@ -261,6 +264,7 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
         }.sorted { $0.start < $1.start }
         do {
             try snapshot.write(entries, now: now)
+            cleanupPending = false
             synced = true
             note = t("Synced", "Sincronizado") + " · " + now.formatted(date: .omitted, time: .shortened)
             if calendars.count < ids.count {

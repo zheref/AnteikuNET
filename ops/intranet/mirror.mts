@@ -44,6 +44,7 @@ export interface CalendarPickerState {
   sharing: boolean
   authorized: boolean
   synced: boolean
+  cleanupPending?: boolean
 }
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
@@ -69,7 +70,7 @@ const offline = { status: 503, body: { error: "offline" } }
 function pickerReply(bytes: Buffer) {
   if (!bytes.length || bytes.indexOf(10) !== bytes.length - 1) return failed
   try {
-    const { error, revision, calendars, missing, sharing, authorized, synced } =
+    const { error, revision, calendars, missing, sharing, authorized, synced, cleanupPending } =
       JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
     if (error !== undefined) {
       if (error === "stale") return { status: 409, body: { error } }
@@ -79,6 +80,7 @@ function pickerReply(bytes: Buffer) {
     }
     if (typeof revision !== "string" || !UUID.test(revision) || !Array.isArray(calendars) ||
         calendars.length > MAX_CALENDARS || !Number.isSafeInteger(missing) || missing < 0 ||
+        (cleanupPending !== undefined && typeof cleanupPending !== "boolean") ||
         typeof sharing !== "boolean" || typeof authorized !== "boolean" || typeof synced !== "boolean") return failed
     const rows = calendars.map(({ id, label, selected }, index) => {
       if (id !== index || typeof label !== "string" || !label || label.length > 512 ||
@@ -86,6 +88,7 @@ function pickerReply(bytes: Buffer) {
       return { id, label, selected }
     })
     const body: CalendarPickerState = { revision, calendars: rows, missing, sharing, authorized, synced }
+    if (cleanupPending !== undefined) body.cleanupPending = cleanupPending
     return { status: 200, body }
   } catch {
     return failed

@@ -318,15 +318,19 @@ may ask for permission again after a rebuild.
    Apple Calendar. Sign out on shared devices.
 
 The owner picker talks to the running companion over a private local
-`calendar.sock` beside the database. If the picker is unavailable, check
-that **☕ Kazoku** is running on the Studio, allow calendar access, close
-any native picker and retry. Add the app to **System Settings → General →
-Login Items** for automatic startup. Starting it directly or at login resumes
-sharing saved calendars. **Quit** removes the snapshot and remembers the
-selection.
+`calendar.sock` beside the database. The companion trusts processes running
+under the Studio owner’s macOS account. Those processes can list calendar
+and account names and change sharing directly through the socket.
 
-On the Studio itself, **☕ Kazoku → Choose calendars…** or **Open app on
-this Mac Studio only** opens the native picker. The link
+If the picker is unavailable, check that **☕ Kazoku** is running on the
+Studio, allow calendar access, close any native picker and retry. Add the
+app to **System Settings → General → Login Items** for automatic startup.
+Starting it directly or at login resumes sharing saved calendars. **Quit**
+removes the snapshot and remembers the selection.
+
+On the Studio itself, open the native picker from **☕ Kazoku → Choose
+calendars…**. You can also expand **Mac Studio setup** in the dashboard
+picker and select **Open app on this Mac Studio only**. The link
 (`anteikunet-kazoku://choose-calendars`) carries no settings and opens on
 the device you use. If the link starts the app, sharing stays paused until
 you explicitly share a selection. Saved calendars start checked, including

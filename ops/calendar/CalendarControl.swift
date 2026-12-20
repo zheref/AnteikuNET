@@ -51,6 +51,7 @@ struct CalendarCatalog: Equatable {
     let selection: [String]
     let authorized: Bool
     let enabled: Bool
+    var cleanupPending = false
 }
 
 final class CalendarControl {
@@ -115,7 +116,8 @@ final class CalendarControl {
         let sharing = catalog.enabled && catalog.authorized && saved.count > missing
         let result: [String: Any] = [
             "revision": revision, "calendars": calendars, "missing": missing, "sharing": sharing,
-            "authorized": catalog.authorized, "synced": sharing && synced
+            "authorized": catalog.authorized, "synced": sharing && synced,
+            "cleanupPending": catalog.cleanupPending
         ]
         return (try? JSONSerialization.data(withJSONObject: result)) ?? Self.error("failed")
     }

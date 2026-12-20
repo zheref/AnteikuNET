@@ -649,7 +649,13 @@ test("calendar commands require an exact shape and return only validated helper 
       expect(response.status).toBe(status)
       expect(response.board).toEqual({ error })
     }
+    for (const cleanupPending of [true, false]) {
+      const state = { ...pickerState, calendars: [], sharing: false, synced: false, cleanupPending }
+      reply(JSON.stringify({ ...state, detail: "private" }) + "\n")
+      expect((await picker(list, auth)).board).toEqual(state)
+    }
     for (const bad of [{ error: "private" }, { ...pickerState, revision: 1 }, { ...pickerState, missing: -1 },
+      { ...pickerState, cleanupPending: null }, { ...pickerState, cleanupPending: "true" },
       { ...pickerState, synced: "true" }, { ...pickerState, calendars: [{ ...row, id: 1 }] },
       { ...pickerState, calendars: [{ ...row, label: "a".repeat(513) }] }, { ...pickerState, calendars: Array(501).fill(row) }]) {
       reply(JSON.stringify(bad) + "\n")
