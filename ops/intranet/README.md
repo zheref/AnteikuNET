@@ -310,11 +310,16 @@ local ad hoc signature. macOS may ask for permission again after a rebuild.
 
    The link (`anteikunet-kazoku://choose-calendars`) carries no settings.
    Only saved calendars start checked, including any calendar chosen in version
-   1.0. **Share** replaces the selection with the checked calendars. **Cancel**
-   leaves it unchanged. **Stop sharing** clears the selection and the snapshot.
+   1.0. If the link starts the app, sharing stays paused until you click
+   **Share**. **Cancel** keeps it paused. Reopen **Choose calendars…** to
+   share later. If the app is already sharing, opening the picker and
+   cancelling leaves sharing unchanged. **Share** replaces the selection
+   with the checked calendars. **Stop sharing** clears it and the snapshot.
 4. Keep the app running while logged in. Add it to **System Settings → General →
-   Login Items** for automatic startup. Use **☕ Kazoku** to check sync status
-   or choose **Sync now**. **Quit** removes the snapshot and remembers the selection.
+   Login Items** for automatic startup. Starting the app directly or at login
+   resumes sharing saved calendars automatically. Use **☕ Kazoku** to check
+   sync status or choose **Sync now** while sharing. **Quit** removes the
+   snapshot and remembers the selection.
 
 The companion combines events in start-time order, keeping separate events
 even if their titles and times match. If some calendars become unavailable,

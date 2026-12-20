@@ -2,28 +2,39 @@ import AppKit
 import EventKit
 
 struct CalendarLaunch {
-    private var running = false
+    private enum Phase { case starting, rejected, paused, ready }
+    private var phase = Phase.starting
     private var choosing = false
+    var rejected: Bool { phase == .rejected }
+    var canSync: Bool { phase == .ready }
     // AppKit can deliver URLs before launch completes. nil means a normal app launch.
     private var initialRequest: Bool?
 
     mutating func open(_ urls: [URL]) -> Bool {
         let requested = urls.contains { $0.absoluteString == "anteikunet-kazoku://choose-calendars" }
-        if running { return requested }
+        if phase != .starting { return !rejected && requested }
         initialRequest = requested || initialRequest == true
         return false
     }
 
     mutating func finishLaunching(needsPicker: Bool) -> Bool {
-        guard !running else { return false }
-        running = true
-        return initialRequest ?? needsPicker
+        guard phase == .starting else { return false }
+        if let requested = initialRequest {
+            phase = requested ? .paused : .rejected
+            return requested
+        }
+        phase = .ready
+        return needsPicker
     }
 
     mutating func beginChoosing() -> Bool {
-        guard !choosing else { return false }
+        guard !choosing, phase == .ready || phase == .paused else { return false }
         choosing = true
         return true
+    }
+
+    mutating func confirmShare() {
+        if choosing { phase = .ready }
     }
 
     mutating func endChoosing() { choosing = false }
@@ -111,9 +122,20 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let showChooser = launch.finishLaunching(needsPicker: selection.isEmpty || !authorized)
+        guard !launch.rejected else {
+            NSApp.terminate(nil)
+            return
+        }
         status.button?.title = "☕ Kazoku"
-        update()
-        if launch.finishLaunching(needsPicker: selection.isEmpty || !authorized) { choose() }
+        if launch.canSync {
+            update()
+        } else {
+            note = t("Sharing paused · choose calendars and click Share",
+                     "En pausa · elige calendarios y pulsa Compartir")
+            menu()
+        }
+        if showChooser { choose() }
         timer = Timer.scheduledTimer(timeInterval: 60, target: self, selector: #selector(update), userInfo: nil, repeats: true)
         NotificationCenter.default.addObserver(self, selector: #selector(changed),
             name: .EKEventStoreChanged, object: store)
@@ -133,6 +155,7 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
             (t("Stop sharing", "Dejar de compartir"), #selector(stop)),
             (t("Quit", "Salir"), #selector(quit))
         ] {
+            if action == #selector(update) && !launch.canSync { continue }
             menu.addItem(withTitle: label, action: action, keyEquivalent: "").target = self
         }
         status.menu = menu
@@ -167,6 +190,7 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
         let picker = CalendarPicker(rows: rows, selected: selection, spanish: spanish)
         guard picker.alert.runModal() == .alertFirstButtonReturn, !picker.selectedIDs.isEmpty else { return }
         CalendarSelection.save(picker.selectedIDs, to: defaults)
+        launch.confirmShare()
         update()
     }
 
@@ -193,9 +217,13 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
         menu()
     }
     @objc private func quit() { NSApp.terminate(nil) }
-    func applicationWillTerminate(_ notification: Notification) { clear(warn: true) }
+    func applicationWillTerminate(_ notification: Notification) {
+        if !launch.rejected { clear(warn: true) }
+    }
 
     @objc private func update() {
+        // All refresh paths, including wake and EventKit notifications, must respect a paused launch.
+        guard launch.canSync else { return }
         defer { menu() }
         let ids = selection
         guard !ids.isEmpty, authorized else {
