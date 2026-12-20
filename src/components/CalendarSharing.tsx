@@ -20,14 +20,15 @@ export default function CalendarSharing({ csrf, changed }: { csrf: string; chang
   const permission = t("On the Mac Studio, allow Kazoku full access in System Settings → Privacy & Security → Calendars.",
     "En el Mac Studio, permite el acceso completo de Kazoku en Configuración del Sistema → Privacidad y seguridad → Calendarios.")
 
-  const cleanupWarning = t("Previously shared events may remain visible for up to 5 minutes after sharing stops.",
-    "Los eventos compartidos pueden seguir visibles hasta 5 minutos después de dejar de compartir.")
+  const cleanupWarning = t("Previously shared events may still be visible. Check the saved copy on the Mac Studio.",
+    "Los eventos compartidos podrían seguir visibles. Revisa la copia guardada en el Mac Studio.")
   const sessionError = error?.code === 401 || error?.code === 403
   const message = (code: unknown) => {
     if (sessionError) return t("Refresh Kazoku and sign in as the owner.", "Actualiza Kazoku e inicia sesión como propietario.")
     if (code === 409 || code === 422) return t("The list changed. Reload and check your selection.", "La lista cambió. Recarga y revisa la selección.")
     if (code === "permission") return permission
-    if (code === "offline") return t("Open the Kazoku menu bar app on the Mac Studio, then reload.", "Abre Kazoku en la barra de menús del Mac Studio y recarga.")
+    if (code === "offline") return t("Sign in on the Mac Studio and check the Kazoku menu bar app, then reload. In Admin, you can still change the Offline calendar setting.",
+      "Inicia sesión en el Mac Studio, revisa Kazoku en la barra de menús y recarga. En Administrar aún puedes ajustar el Calendario sin conexión.")
     if (code === "busy") return t("Kazoku is busy on the Mac Studio. Try again shortly.", "Kazoku está ocupado en el Mac Studio. Vuelve a intentarlo en un momento.")
     if (error?.action === "stop") return t("Couldn’t confirm that sharing stopped.", "No se pudo confirmar si se dejó de compartir.")
     return t("Couldn’t confirm sharing. Check home Wi-Fi and reload.", "No se pudo confirmar el estado. Revisa la red de casa y recarga.")
@@ -132,7 +133,9 @@ export default function CalendarSharing({ csrf, changed }: { csrf: string; chang
           {!selection.calendars.length ? <span>{t("No calendars found. Check Calendar on the Mac Studio.",
             "No hay calendarios. Revisa Calendario en el Mac Studio.")}</span> : <>
             <span id="cal-privacy">{t("Signed-in family will see titles and times for the next 90 days, including private events. Visitors see only a count.",
-              "La familia que inicie sesión verá los títulos y horarios de los próximos 90 días, incluidos los eventos privados. Las visitas solo verán la cantidad.")}</span>
+              "La familia que inicie sesión verá los títulos y horarios de los próximos 90 días, incluidos los eventos privados. Las visitas solo verán la cantidad.")} {t(
+              "After you sign out of the Mac, the last copy may stay visible for up to 48 hours. Adjust the limit in Admin.",
+              "Al cerrar sesión en el Mac, la última copia puede seguir visible hasta 48 horas. Ajusta el límite en Administrar.")}</span>
             <div className="k-cal-list" role="group" aria-label="Apple Calendar">
               {selection.calendars.map(c => <label key={c.id}>
                 <input type="checkbox" disabled={writing} checked={ids.includes(c.id)} onChange={event =>

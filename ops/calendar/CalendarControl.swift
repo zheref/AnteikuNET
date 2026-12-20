@@ -1,7 +1,7 @@
 import Foundation
 
 struct CalendarLaunch {
-    private enum Phase { case starting, rejected, paused, ready }
+    private enum Phase { case starting, rejected, paused, ready, quitting }
     private var phase = Phase.starting
     private(set) var choosing = false
     var rejected: Bool { phase == .rejected }
@@ -37,6 +37,15 @@ struct CalendarLaunch {
     }
 
     mutating func endChoosing() { choosing = false }
+
+    mutating func rejectDuplicate() { phase = .rejected }
+
+    // Quit from the menu opts out until the next login. System logout or restart
+    // can keep the last successful publication while the user is signed out.
+    mutating func quit() { phase = .quitting }
+    func keepOnTermination(synced: Bool, authorized: Bool, selection: [String]) -> Bool {
+        canSync && synced && authorized && !selection.isEmpty
+    }
 }
 
 // Keep the opaque EventKit identifiers inside this process. Only the indices for

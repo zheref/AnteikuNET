@@ -56,6 +56,7 @@ struct Snapshot: Codable {
 
 struct SnapshotFile {
     let url: URL
+    var consentURL: URL { url.deletingLastPathComponent().appendingPathComponent("calendar-share.json") }
 
     func write(_ entries: [Entry], now: Date) throws {
         let snapshot = Snapshot(timestamp: Int64(now.timeIntervalSince1970 * 1000), events: entries)
@@ -65,6 +66,11 @@ struct SnapshotFile {
         let manager = FileManager.default
         try data.write(to: url, options: .atomic)
         try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        // The server requires both private files to have the same timestamp.
+        // A crash between replacements leaves the new copy unpublished.
+        let consent = try JSONEncoder().encode(["timestamp": snapshot.timestamp])
+        try consent.write(to: consentURL, options: .atomic)
+        try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: consentURL.path)
     }
 
     func ensurePrivateDirectory() throws {
@@ -78,7 +84,20 @@ struct SnapshotFile {
     }
 
     func clear() throws {
-        // Do not recursively delete anything if a directory is found at the file path.
-        if unlink(url.path) != 0 && errno != ENOENT { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        // Revoke first. Attempt both removals even when one file is inaccessible.
+        // Never follow a symlink to a different folder or recursively remove a directory.
+        let directory = open(url.deletingLastPathComponent().path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+        guard directory >= 0 else {
+            if errno == ENOENT { return }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        defer { close(directory) }
+        var failure: POSIXError?
+        for file in [consentURL, url] {
+            if unlinkat(directory, file.lastPathComponent, 0) != 0 && errno != ENOENT {
+                failure = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+        }
+        if let failure { throw failure }
     }
 }

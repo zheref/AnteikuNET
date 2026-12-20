@@ -358,21 +358,25 @@ test("shopping items are shared, versioned and never exposed to visitors or coun
   expect(db.counts(task.start).tasks).toBe(0)
 })
 
-test("mirrors only fresh titles and times for family and returns aggregate counts without private items", async () => {
+function publishCalendar(events: object[], timestamp = Date.now()) {
+  const dir = join(base, "kazoku")
+  writeFileSync(join(dir, "calendar.json"), JSON.stringify({ timestamp, events }), { mode: 0o600 })
+  writeFileSync(join(dir, "calendar-share.json"), JSON.stringify({ timestamp }), { mode: 0o600 })
+}
+
+test("mirrors only consented titles and times for family and returns aggregate counts without private items", async () => {
   const api = createKazoku(base, false)
   const board = client(api)
   const counts = client(api, "/api/kazoku/counts")
   const file = join(base, "kazoku", "calendar.json")
   const now = Date.now()
   const sample = { title: "Rehearsal", start: now, end: now + 3600000, allDay: false, location: "Secret" }
-  const snapshot = (events: object[], timestamp = Date.now()) =>
-    writeFileSync(file, JSON.stringify({ timestamp, events }), { mode: 0o600 })
   try {
     db.change("Luz", task)
     db.change("Luz", post)
     db.change("Luz", { ...event, start: "2090-04-01T14:00", end: "2090-04-01T15:00" })
     db.change("Luz", { ...event, audience: "busy" })
-    snapshot([sample])
+    publishCalendar([sample])
     expect((await counts()).board).toEqual({ events: 1, tasks: 1, notices: 1 })
     expect((await board()).board.items).toEqual([])
     const signed = await board({ action: "login", user: "Luz", password })
@@ -380,16 +384,98 @@ test("mirrors only fresh titles and times for family and returns aggregate count
     expect(mirrored.title).toBe("Rehearsal")
     expect(JSON.stringify(mirrored)).not.toContain("Secret")
     expect(() => db.change("Luz", { ...mirrored, action: "delete" })).toThrow(InvalidChange)
-    snapshot([])
+    publishCalendar([])
     expect((await counts()).board.events).toBe(0)
-    snapshot([sample], now - 301000)
-    expect(readMirror(base)).toBeNull()
-    snapshot([{ ...sample, title: null }])
-    expect(readMirror(base)).toBeNull()
-    snapshot([sample])
+    publishCalendar([sample], now + 60_000)
+    expect(readMirror(base, db.calendarRetention())).toBeNull()
+    publishCalendar([{ ...sample, title: null }])
+    expect(readMirror(base, db.calendarRetention())).toBeNull()
+    publishCalendar([sample])
     chmodSync(file, 0o644)
-    expect(readMirror(base)).toBeNull()
+    expect(readMirror(base, db.calendarRetention())).toBeNull()
   } finally { api.close() }
+})
+
+test("a missing, malformed, mismatched, public or linked sharing marker denies even a fresh snapshot", () => {
+  const file = join(base, "kazoku", "calendar-share.json")
+  const now = Date.now()
+  const read = () => readMirror(base, db.calendarRetention(), now)
+  publishCalendar([], now)
+  expect(read()).toMatchObject({ stale: false, expired: false })
+  writeFileSync(file, "bad")
+  expect(read()).toBeNull()
+  writeFileSync(file, JSON.stringify({ timestamp: now - 1 }))
+  expect(read()).toBeNull()
+  publishCalendar([], now)
+  chmodSync(file, 0o644)
+  expect(read()).toBeNull()
+  chmodSync(file, 0o600)
+  renameSync(file, file + ".old")
+  expect(read()).toBeNull()
+  symlinkSync(file + ".old", file)
+  expect(read()).toBeNull()
+})
+
+test("five minutes of freshness and exactly one day of default visibility, then only a timestamp", () => {
+  const now = Date.now()
+  publishCalendar([{ title: "Still upcoming", start: now, end: now + 172800000, allDay: true }], now)
+  const read = (age: number) => readMirror(base, db.calendarRetention(), now + age)
+  expect(read(300_000)).toMatchObject({ stale: false, expired: false })
+  expect(read(300_001)).toMatchObject({ stale: true, expired: false })
+  expect(read(86_400_000)?.items[0].title).toBe("Still upcoming")
+  expect(read(86_400_001)).toEqual({ updated: new Date(now).toISOString(), items: [], expired: true, stale: false })
+  db.setCalendarRetention(0)
+  expect(read(300_000)?.items).toHaveLength(1)
+  expect(read(300_001)?.items).toHaveLength(0)
+})
+
+const retention = { action: "retention" }
+
+test("only the owner configures the offline window and existing expired events cannot be revived", async () => {
+  const { picker, family, counts, close, login } = await ownerClients()
+  try {
+    const now = Date.now()
+    const events = [
+      { title: "Still upcoming", start: now, end: now + 3600000, allDay: false },
+      { title: "Finished", start: now - 7200000, end: now - 3600000, allDay: false },
+    ]
+    const timestamp = now - 7200000
+    const synced = new Date(timestamp).toISOString()
+    publishCalendar(events, timestamp)
+    const guest = (await family()).board
+    expect(guest.items).toEqual([])
+    expect(guest.synced).toBeUndefined()
+    expect(guest.calendarStale).toBeUndefined()
+    expect((await counts()).board).toEqual({ events: 1, tasks: 0, notices: 0 })
+    const member = await family({ action: "login", user: "Luz", password })
+    expect(member.board).toMatchObject({ synced, calendarStale: true, items: [{ title: "Still upcoming" }] })
+    const owner = await family(login)
+    const auth = { cookie: owner.header, "x-csrf-token": owner.board.csrf }
+    const save = (hours: unknown) => picker({ ...retention, hours }, auth)
+    expect((await picker(retention, auth)).board).toEqual({ hours: 24 })
+    for (const bad of ["24", 49, -1, 0.5, 2, null, true]) expect((await save(bad)).status).toBe(422)
+    expect((await picker({ ...retention, hours: 1, other: true }, auth)).status).toBe(422)
+    expect((await picker({ ...retention, path: "file" }, auth)).status).toBe(422)
+    expect((await save(1)).board).toEqual({ hours: 1 })
+    expect((await counts()).board.events).toBe(0)
+    const board = async () => (await family(undefined, { cookie: member.header })).board
+    expect(await board()).toMatchObject({ calendarExpired: true, synced, items: [] })
+    for (const hours of [0, 6, 12, 24, 48]) expect((await save(hours)).board).toEqual({ hours })
+    db.close()
+    db = new Household(base)
+    expect(db.calendarRetention().hours).toBe(48)
+    expect(readMirror(base, db.calendarRetention())?.items).toEqual([])
+    expect(await board()).toMatchObject({ calendarExpired: true, synced, items: [] })
+    publishCalendar(events)
+    const live = await board()
+    expect(live.items.map((i: { title: string }) => i.title)).toEqual(["Still upcoming"])
+    expect(live.calendarStale).toBeUndefined()
+    expect(live.calendarExpired).toBeUndefined()
+    renameSync(join(base, "kazoku", "calendar-share.json"), join(base, "revoked"))
+    expect((await board()).items).toEqual([])
+    expect((await board()).synced).toBeUndefined()
+    expect((await counts()).board.events).toBe(0)
+  } finally { close() }
 })
 
 async function ownerClients() {
@@ -604,7 +690,7 @@ test("only home HTTPS POSTs with an active owner board and its own CSRF can list
     const member = await family({ ...login, password })
     const direct = await family(login)
     const auth = { cookie: direct.header, "x-csrf-token": direct.board.csrf }
-    for (const action of [list, share, stop]) {
+    for (const action of [list, share, stop, retention, { ...retention, hours: 48 }]) {
       expect((await picker(action)).status).toBe(401)
       expect((await picker(action, { cookie: member.header, "x-csrf-token": member.board.csrf })).status).toBe(401)
       expect((await picker(action, { cookie: direct.header })).status).toBe(403)
@@ -630,6 +716,21 @@ test("only home HTTPS POSTs with an active owner board and its own CSRF can list
     await writeCredentials(file, login.user, login.password)
     expect((await picker(share, auth)).status).toBe(401)
     expect(requests).toEqual([list, share, stop].map(body => JSON.stringify(body) + "\n"))
+  })
+})
+
+test("an observed cleanup failure blocks the old publication even if both files remain intact", async () => {
+  await withCompanion(async ({ reply }, { family, picker, login, counts }) => {
+    const signed = await family(login)
+    const auth = { cookie: signed.header, "x-csrf-token": signed.board.csrf }
+    const now = Date.now()
+    publishCalendar([{ title: "Private", start: now, end: now + 3600000, allDay: false }], now - 600_000)
+    expect((await counts()).board.events).toBe(1)
+    reply(JSON.stringify({ error: "failed" }) + "\n")
+    expect((await picker(stop, auth)).status).toBe(503)
+    expect((await counts()).board.events).toBe(0)
+    expect((await family(undefined, auth)).board.items).toEqual([])
+    expect(db.calendarRetention().hours).toBe(24)
   })
 })
 

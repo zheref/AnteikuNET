@@ -30,11 +30,19 @@ export interface Board {
   items: Item[]
   zone: string
   synced?: string
+  calendarStale?: boolean
+  calendarExpired?: boolean
   now: string
   today: string
 }
 type Input = Record<string, unknown>
 export class InvalidChange extends Error {}
+
+export const CALENDAR_HOURS = [0, 1, 6, 12, 24, 48]
+export const CALENDAR_FRESH_MS = 5 * 60_000
+export function calendarWindow(hours: number) {
+  return hours === 0 ? CALENDAR_FRESH_MS : hours * 3_600_000
+}
 
 function check(condition: unknown, field = ""): asserts condition {
   if (!condition) throw new InvalidChange(field)
@@ -95,6 +103,10 @@ function openDatabase(base: string) {
       singleton INTEGER PRIMARY KEY CHECK(singleton=1),
       name TEXT NOT NULL REFERENCES members(name)
     );
+    CREATE TABLE IF NOT EXISTS calendar_retention (
+      singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+      hours INTEGER NOT NULL, cutoff INTEGER NOT NULL
+    );
     -- Enforce this at write time, including a CLI reset that began hashing before a link.
     CREATE TRIGGER IF NOT EXISTS protect_owner_profile BEFORE UPDATE OF credential ON members
       WHEN OLD.name IN (SELECT name FROM owner_profile)
@@ -115,6 +127,33 @@ export class Household {
     this.db = openDatabase(base)
   }
   close() { this.db.close() }
+
+  calendarRetention() {
+    const row = this.db.prepare("SELECT hours, cutoff FROM calendar_retention").get()
+    if (!row) return { hours: 24, cutoff: 0 }
+    const { hours, cutoff } = row
+    check(typeof hours === "number" && CALENDAR_HOURS.includes(hours) &&
+      typeof cutoff === "number" && Number.isSafeInteger(cutoff) && cutoff >= 0)
+    return { hours, cutoff }
+  }
+
+  setCalendarRetention(hours: number) {
+    check(CALENDAR_HOURS.includes(hours))
+    this.transaction(() => {
+      const previous = this.calendarRetention()
+      // A longer window must never bring back a copy that has already expired,
+      // even when the server was offline or no browser fetched that copy.
+      const cutoff = Math.max(previous.cutoff, Date.now() - calendarWindow(Math.min(previous.hours, hours)))
+      this.db.prepare("INSERT OR REPLACE INTO calendar_retention VALUES (1, ?, ?)").run(hours, cutoff)
+    })
+  }
+
+  revokeCalendarCopy() {
+    this.transaction(() => {
+      const { hours, cutoff } = this.calendarRetention()
+      this.db.prepare("INSERT OR REPLACE INTO calendar_retention VALUES (1, ?, ?)").run(hours, Math.max(cutoff, Date.now() + 1))
+    })
+  }
 
   private transaction(work: () => void) {
     this.db.exec("BEGIN IMMEDIATE")

@@ -86,6 +86,30 @@ function useBoard() {
   return { board, error, busy, refresh, reloadBoard }
 }
 
+function CalendarSync({ board }: { board: Board }) {
+  const { locale, t } = useLanguage()
+  if (!board.user || !board.synced) return null
+  const synced = new Date(board.synced)
+  if (!board.calendarExpired && !board.calendarStale) return <div className="k-sync">
+    <span aria-hidden="true">↻ </span>Apple Calendar · {t("Synced", "Sincronizado")} {synced.toLocaleTimeString(locale, { timeStyle: "short", timeZone: board.zone })}
+  </div>
+
+  const minutes = Math.max(0, Math.floor((Date.now() - synced.getTime()) / 60000))
+  const relative = new Intl.RelativeTimeFormat(locale)
+  const age = minutes >= 2880 ? relative.format(-Math.floor(minutes / 1440), "day")
+    : minutes >= 60 ? relative.format(-Math.floor(minutes / 60), "hour") : relative.format(-minutes, "minute")
+  const exact = synced.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short", timeZone: board.zone })
+  return <div className={"k-sync " + (board.calendarExpired ? "k-sync-expired" : "k-sync-stale")} role="status">
+    <b><span aria-hidden="true">{board.calendarExpired ? "⏳" : "🟡"} </span>Apple Calendar</b>
+    <time dateTime={board.synced} title={exact}>{t("Last synced", "Última sincronización")} {age}</time>
+    <span>{board.calendarExpired
+      ? t("The saved copy expired. Apple events are hidden until sync resumes.",
+        "La copia guardada caducó. Los eventos de Apple se ocultarán hasta la próxima sincronización.")
+      : t("Showing a saved copy. Recent changes may be missing.",
+        "Ves una copia guardada. Pueden faltar cambios recientes.")}</span>
+  </div>
+}
+
 function Section({ kind, board, submit, children }: { kind: Kind; board: Board; submit: Submit; children?: React.ReactNode }) {
   const { locale, t } = useLanguage()
   const [draft, setDraft] = React.useState<Draft>()
@@ -121,9 +145,7 @@ function Section({ kind, board, submit, children }: { kind: Kind; board: Board; 
         <h2>{title}</h2>
         <span className="k-count">{items.filter(i => !past(i)).length}</span>
       </div>
-      {event && board.synced && <div className="k-sync">
-        <span aria-hidden="true">↻ </span>Apple Calendar · {t("Synced", "Sincronizado")} {new Date(board.synced).toLocaleTimeString(locale, { timeStyle: "short", timeZone: board.zone })}
-      </div>}
+      {event && <CalendarSync board={board} />}
       {children}
       {user && !draft && <button className="k-add" onClick={() => setDraft({ kind })}>+ {add}</button>}
       {draft && <HouseholdForm draft={draft} board={board} close={() => setDraft(undefined)}
@@ -132,7 +154,7 @@ function Section({ kind, board, submit, children }: { kind: Kind; board: Board; 
           if (saved) setDraft(undefined)
           return saved
         }} />}
-      {!visible.length && !draft && <p>{empty}</p>}
+      {!visible.length && !draft && !(event && board.calendarExpired) && <p>{empty}</p>}
       <ul>{visible.map(i => {
         const mine = !i.mirrored && i.owner === user && !!user
         const act = (action: string) => submit({ action, id: i.id, version: i.version })
@@ -196,7 +218,7 @@ function Hub() {
         <div><strong>{board.user || t("Home network", "Red de casa")}</strong>
           {board.ownerSource && <span className="k-owner">{t("Owner", "Propietario")}</span>}
           <div>{t("Home time", "Hora de casa")} · {board.zone}</div></div>
-        <FamilyAdmin preview={demo} ownerActive={!!board.ownerSource} changed={reloadBoard} />
+        <FamilyAdmin preview={demo} ownerActive={!!board.ownerSource} boardCsrf={board.ownerSource ? board.csrf : undefined} changed={reloadBoard} />
         {board.user || demo ? <button className={demo ? undefined : "k-signout"} onClick={() => submit({ action: "logout" })}>
           {demo ? t("Reset demo", "Reiniciar demo")
             : board.ownerSource === "services" ? t("Sign out of Kazoku & Services", "Cerrar sesión en Kazoku y Servicios")

@@ -7,9 +7,22 @@ struct CalendarControlTests {
     static func testControl() {
         var normal = CalendarLaunch()
         precondition(!normal.finishLaunching() && normal.canSync)
+        func retainsCopy(_ phase: CalendarLaunch, synced: Bool = true, allowed: Bool = true, ids: [String] = ["home"]) -> Bool {
+            phase.keepOnTermination(synced: synced, authorized: allowed, selection: ids)
+        }
+        precondition(retainsCopy(normal))
+        precondition(!retainsCopy(normal, synced: false))
+        precondition(!retainsCopy(normal, allowed: false))
+        precondition(!retainsCopy(normal, ids: []))
+        var duplicate = normal
+        duplicate.rejectDuplicate()
+        precondition(duplicate.rejected && !duplicate.canSync)
+        normal.quit()
+        precondition(!retainsCopy(normal) && !normal.canSync && !normal.beginChoosing())
         var launch = CalendarLaunch()
         precondition(!launch.open([URL(string: "anteikunet-kazoku://choose-calendars")!]))
         precondition(launch.finishLaunching() && !launch.canSync)
+        precondition(!retainsCopy(launch))
         precondition(launch.beginChoosing() && !launch.beginChoosing())
         launch.endChoosing()
         precondition(!launch.canSync)

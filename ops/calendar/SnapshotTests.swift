@@ -73,6 +73,13 @@ struct SnapshotTests {
         let parent = try manager.attributesOfItem(atPath: folder.path)
         precondition(attributes[.posixPermissions] as? Int == 0o600)
         precondition(parent[.posixPermissions] as? Int == 0o700)
+        func requireConsent(for snapshot: Snapshot) throws {
+            precondition(file.consentURL.lastPathComponent == "calendar-share.json")
+            let attrs = try manager.attributesOfItem(atPath: file.consentURL.path)
+            precondition(attrs[.posixPermissions] as? Int == 0o600)
+            let marker = try JSONDecoder().decode([String: Int64].self, from: Data(contentsOf: file.consentURL))
+            precondition(marker == ["timestamp": snapshot.timestamp])
+        }
         let data = try Data(contentsOf: file.url)
         let raw = try JSONSerialization.jsonObject(with: data) as! [String: Any]
         let events = raw["events"] as! [[String: Any]]
@@ -80,6 +87,7 @@ struct SnapshotTests {
         precondition(events.count == 2 && events.allSatisfy { Set($0.keys) == ["title", "start", "end", "allDay"] })
         let snapshot = try JSONDecoder().decode(Snapshot.self, from: data)
         precondition(snapshot.timestamp == 1_900_000_000_000)
+        try requireConsent(for: snapshot)
         precondition(snapshot.events[0].title == "Meeting" && !snapshot.events[0].allDay)
         precondition(snapshot.events[0].start == snapshot.timestamp + 60000)
         precondition(snapshot.events[0].end == snapshot.timestamp + 120000)
@@ -87,18 +95,35 @@ struct SnapshotTests {
 
         try file.write([], now: now.addingTimeInterval(60))
         let replacement = try JSONDecoder().decode(Snapshot.self, from: Data(contentsOf: file.url))
-        precondition(replacement.events.isEmpty)
+        precondition(replacement.events.isEmpty && replacement.timestamp != snapshot.timestamp)
+        try requireConsent(for: replacement)
         try file.clear()
-        precondition(!manager.fileExists(atPath: file.url.path))
+        precondition(!manager.fileExists(atPath: file.url.path) && !manager.fileExists(atPath: file.consentURL.path))
         try file.clear()
-        try manager.createDirectory(at: file.url, withIntermediateDirectories: false)
+        for (blocked, removable) in [(file.url, file.consentURL), (file.consentURL, file.url)] {
+            try file.write([timed], now: now)
+            try manager.removeItem(at: blocked)
+            try manager.createDirectory(at: blocked, withIntermediateDirectories: false)
+            do {
+                try file.clear()
+                fatalError("Deletion failures must reach the caller")
+            } catch is POSIXError {
+                precondition(manager.fileExists(atPath: blocked.path))
+                precondition(!manager.fileExists(atPath: removable.path))
+            }
+            try manager.removeItem(at: blocked)
+        }
+        try file.write([timed], now: now)
+        let link = base.appendingPathComponent("link")
+        try manager.createSymbolicLink(at: link, withDestinationURL: folder)
         do {
-            try file.clear()
-            fatalError("Deletion failures must reach the caller")
+            try SnapshotFile(url: link.appendingPathComponent("calendar.json")).clear()
+            fatalError("A symlinked parent must not be traversed")
         } catch is POSIXError {
             precondition(manager.fileExists(atPath: file.url.path))
+            try requireConsent(for: snapshot)
         }
-        print("PASS · event filtering, private snapshot, replacement, removal and cleanup errors")
+        print("PASS · event filtering, private snapshot, paired publication, independent cleanup and symlink refusal")
         try await CalendarControlTests.run()
     }
 }

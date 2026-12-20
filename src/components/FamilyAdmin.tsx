@@ -2,13 +2,14 @@ import * as React from "react"
 import type { Account } from "../../ops/intranet/household.mts"
 import { fetchControlStatus } from "../lib/control"
 import { useLanguage } from "./Language"
+import CalendarRetention from "./CalendarRetention"
 
 type Admin = { csrf: string; accounts: Account[]; expires: number; ownerLinked: boolean }
 type Field = "name" | "password" | "confirm" | "newName" | "confirmName"
 type Action = "create" | "restore" | "reset" | "linkOwner" | "delete" | "rename"
 
-export default function FamilyAdmin({ changed, preview = false, ownerActive = false }: {
-  changed: () => void; preview?: boolean; ownerActive?: boolean
+export default function FamilyAdmin({ changed, preview = false, ownerActive = false, boardCsrf }: {
+  changed: () => void; preview?: boolean; ownerActive?: boolean; boardCsrf?: string
 }) {
   const { t } = useLanguage()
   const dialog = React.useRef<HTMLDialogElement>(null)
@@ -300,6 +301,7 @@ export default function FamilyAdmin({ changed, preview = false, ownerActive = fa
             {cancel}
           </div>
         </form> : <>
+          {ownerActive && boardCsrf && !preview && <CalendarRetention key={boardCsrf} csrf={boardCsrf} changed={changed} />}
           {!preview && <button className="k-primary" onClick={() => begin("create")}>+ {create}</button>}
           <ul>{admin.accounts.map(({ name, active, owner }) => <li key={name}>
             <strong>{name}</strong>{owner ? <span className="k-owner">{t("Owner", "Propietario")}</span>

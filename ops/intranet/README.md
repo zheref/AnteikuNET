@@ -323,10 +323,12 @@ under the Studio owner’s macOS account. Those processes can list calendar
 and account names and change sharing directly through the socket.
 
 If the picker is unavailable, check that **☕ Kazoku** is running on the
-Studio, allow calendar access, close any native picker and retry. Add the
-app to **System Settings → General → Login Items** for automatic startup.
-Starting it directly or at login resumes sharing saved calendars. **Quit**
-removes the snapshot and remembers the selection.
+Studio, allow calendar access, close any native picker and retry. The
+Studio's per-user LaunchAgent starts the companion at login and restarts
+it after unexpected exits. Avoid adding a duplicate Login Item. Starting
+it directly or at login resumes sharing saved calendars. **☕ Kazoku → Quit**
+removes the snapshot and remembers the selection. **Stop sharing** also
+forgets the selection. Use it before logging out to withdraw shared events.
 
 On the Studio itself, open the native picker from **☕ Kazoku → Choose
 calendars…**. You can also expand **Mac Studio setup** in the dashboard
@@ -344,10 +346,31 @@ the menu shows how many remain available and only those sync. If none are
 available, the app clears the snapshot. Saved calendars resume syncing when
 they return unless you changed the selection or stopped sharing.
 
-The companion reads the next 90 days on change, on wake and every minute. It
-replaces a private `calendar.json` beside the database. The API rejects files
-older than five minutes, larger than 2 MB, over 5,000 events or accessible by
-other users. A crash may leave this file on disk. Exclude it from backups.
-Open boards refresh every 30 seconds. Previously viewed details cannot be
-recalled from a viewer. Calendar changes from other devices depend on when
-Apple Calendar receives them on the Studio.
+The companion reads the next 90 days on change, on wake and every minute.
+Version 1.3 publishes a private `calendar.json` beside the database and then
+a matching `calendar-share.json` timestamp. Upgrade the companion with the
+API. The API ignores unpaired snapshots (including older versions), mismatched
+timestamps, snapshots larger than 2 MB or over 5,000 events, and files
+accessible by other users. Exclude both files from backups.
+
+#### Offline calendar
+
+After logout, a restart or a crash, Kazoku can keep showing the last
+successful copy once FileVault is unlocked and the site is running.
+After five minutes, signed-in family see a warning with the last sync time.
+At the time limit the API hides mirrored events and excludes them from
+visitor counts. The limit controls visibility. Files can remain on disk
+until the next successful replacement or cleanup.
+
+As the owner, open **Admin → Offline calendar → Show events after last sync
+for**, choose **5 minutes** (no extra offline window) or **1, 6, 12, 24 or
+48 hours**, then **Save time limit**. The default is **24 hours** from the
+last sync. Increasing the limit does not revive an expired copy. This setting
+works even while the picker is offline.
+
+To resume updates after a restart, sign in to the Studio account. See
+[iPhone recovery](RECOVERY.md). The companion removes the copy when it
+detects lost Calendar access. While offline it cannot detect revocations
+or calendar changes. Open boards refresh every 30 seconds. Previously viewed
+details cannot be recalled. Changes from other devices depend on when Apple
+Calendar receives them on the Studio.

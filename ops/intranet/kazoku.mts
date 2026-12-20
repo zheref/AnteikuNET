@@ -8,7 +8,7 @@ import type { ApiHandler, OwnerSession } from "./api.mts"
 import { Credentials, CredentialError, LoginLimiter, MAX_PASSWORD_LENGTH, sameSecret, Sessions, userProblem } from "./auth.mts"
 import type { Session } from "./auth.mts"
 import { calendarPicker, readMirror } from "./mirror.mts"
-import { Household, InvalidChange, wallTime } from "./household.mts"
+import { CALENDAR_HOURS, Household, InvalidChange, wallTime } from "./household.mts"
 import type { Board } from "./household.mts"
 
 export const STUDIO = "192.168.1.81"
@@ -197,7 +197,7 @@ export function createKazoku(
       if (path === "/api/kazoku/counts" && req.method === "GET") {
         const db = store ??= new Household(base)
         const counts = db.counts(wallTime(new Date()))
-        counts.events += readMirror(base)?.items.length ?? 0
+        counts.events += readMirror(base, db.calendarRetention())?.items.length ?? 0
         return send(res, 200, counts)
       }
       const picker = path === "/api/kazoku/calendars"
@@ -238,10 +238,27 @@ export function createKazoku(
       if (picker && body) {
         if (!service && !(identity && "owner" in identity)) throw new HttpError(401, "Owner required")
         requireBoardCsrf()
+        if (body.action === "retention") {
+          const { hours } = body
+          if (Object.keys(body).length !== 1) {
+            if (Object.keys(body).length !== 2 || typeof hours !== "number" || !CALENDAR_HOURS.includes(hours)) {
+              return send(res, 422, { error: "invalid" })
+            }
+            db.setCalendarRetention(hours)
+          }
+          return send(res, 200, { hours: db.calendarRetention().hours })
+        }
         if (pickerBusy) return send(res, 503, { error: "busy" })
         pickerBusy = true
         try {
           const response = await calendarPicker(base, body)
+          // A failed native cleanup can leave both files on disk. Once the
+          // helper reports revocation, require a new publication even then.
+          const state = response.body
+          if ("sharing" in state ? !state.authorized || !state.sharing || state.cleanupPending :
+            state.error === "permission" || (state.error === "failed" && (body.action === "stop" || body.action === "share"))) {
+            db.revokeCalendarCopy()
+          }
           return send(res, response.status, response.body)
         } finally {
           pickerBusy = false
@@ -274,9 +291,11 @@ export function createKazoku(
         user, ownerSource, csrf: user ? csrf : "", members: user ? db.members() : [],
         items: db.items(user, now), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, now, today: now.slice(0, 10),
       }
-      const mirror = user && readMirror(base)
+      const mirror = user && readMirror(base, db.calendarRetention())
       if (mirror) {
         board.synced = mirror.updated
+        if (mirror.expired) board.calendarExpired = true
+        else if (mirror.stale) board.calendarStale = true
         board.items.push(...mirror.items)
         board.items.sort((a, b) => a.start.localeCompare(b.start))
       }

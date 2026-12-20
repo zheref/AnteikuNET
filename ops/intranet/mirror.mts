@@ -1,26 +1,42 @@
 import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync } from "node:fs"
 import { createConnection } from "node:net"
 import { join } from "node:path"
-import { wallTime, type Item } from "./household.mts"
+import { CALENDAR_FRESH_MS, calendarWindow, wallTime, type Household, type Item } from "./household.mts"
 
 export interface Mirror {
   updated: string
   items: Item[]
+  stale: boolean
+  expired: boolean
 }
 
 interface Entry { title: string; start: number; end: number; allDay: boolean }
 
-// Only the companion on this Mac writes snapshots. Never accept a user-provided path or URL.
-export function readMirror(base: string, now = Date.now()): Mirror | null {
-  let fd
+function privateJSON(file: string, maxBytes: number) {
+  const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
-    fd = openSync(join(base, "kazoku", "calendar.json"), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
     const info = fstatSync(fd)
-    if (!info.isFile() || info.uid !== process.getuid?.() || info.mode & 0o077 || info.size > 2_000_000) return null
-    const { timestamp, events } = JSON.parse(readFileSync(fd, "utf8"))
-    if (!Number.isSafeInteger(timestamp) || timestamp > now || now - timestamp > 300_000 ||
+    if (!info.isFile() || info.uid !== process.getuid?.() || (info.mode & 0o7777) !== 0o600 || info.size > maxBytes) {
+      throw new Error("Invalid calendar file")
+    }
+    return JSON.parse(readFileSync(fd, "utf8"))
+  } finally {
+    closeSync(fd)
+  }
+}
+
+// Only the companion on this Mac writes snapshots. Never accept a user-provided path or URL.
+export function readMirror(base: string, retention: ReturnType<Household["calendarRetention"]>, now = Date.now()): Mirror | null {
+  try {
+    const dir = join(base, "kazoku")
+    const folder = lstatSync(dir)
+    if (!folder.isDirectory() || folder.uid !== process.getuid?.() || (folder.mode & 0o7777) !== 0o700) return null
+    const { timestamp, events } = privateJSON(join(dir, "calendar.json"), 2_000_000)
+    if (!Number.isSafeInteger(timestamp) || timestamp <= 0 || timestamp > now ||
         !Array.isArray(events) || events.length > 5000) return null
-    const items = events.map(({ title, start, end, allDay }: Entry, index): Item => {
+    const expired = timestamp < retention.cutoff || now - timestamp > calendarWindow(retention.hours)
+    const stale = !expired && now - timestamp > CALENDAR_FRESH_MS
+    const items = expired ? [] : events.map(({ title, start, end, allDay }: Entry, index): Item => {
       if (typeof title !== "string" || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
           end < start || typeof allDay !== "boolean") throw new Error("Invalid snapshot")
       return {
@@ -29,11 +45,13 @@ export function readMirror(base: string, now = Date.now()): Mirror | null {
         done: 0, version: 0, assignee: "", repeat: "once",
       }
     }).filter(i => i.end > wallTime(new Date(now)))
-    return { updated: new Date(timestamp).toISOString(), items }
+    // The companion revokes this marker first. Check it last so a stop or a
+    // change of selection during a read cannot authorize an older snapshot.
+    const consent = privateJSON(join(dir, "calendar-share.json"), 256)
+    if (consent.timestamp !== timestamp) return null
+    return { updated: new Date(timestamp).toISOString(), items, stale, expired }
   } catch {
     return null
-  } finally {
-    if (fd !== undefined) closeSync(fd)
   }
 }
 

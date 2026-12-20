@@ -18,8 +18,8 @@ final class CalendarPicker: NSObject {
         func t(_ en: String, _ es: String) -> String { spanish ? es : en }
         alert.messageText = t("Choose calendars to share with Kazoku", "Elige los calendarios que quieres compartir con Kazoku")
         alert.informativeText = t(
-            "Signed-in family will see all event titles and times for the next 90 days, including private events. Home network visitors see only the count.",
-            "La familia que inicie sesión verá todos los títulos y horarios de los próximos 90 días, incluidos los eventos privados. Las visitas de la red local solo verán la cantidad.")
+            "Signed-in family will see all event titles and times for the next 90 days, including private events. Home network visitors see only the count. After logout the last copy may remain visible for up to 48 hours. Use Stop sharing to remove it.",
+            "La familia que inicie sesión verá todos los títulos y horarios de los próximos 90 días, incluidos los eventos privados. Las visitas de la red local solo verán la cantidad. Al cerrar sesión, la última copia puede seguir visible hasta 48 horas. Usa Dejar de compartir para borrarla.")
         alert.addButton(withTitle: t("Share", "Compartir"))
         alert.addButton(withTitle: t("Cancel", "Cancelar")).keyEquivalent = "\u{1b}"
         let saved = Set(selected)
@@ -93,9 +93,18 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
             return
         }
         status.button?.title = "☕ Kazoku"
-        socket = try? CalendarSocket(snapshot: snapshot) { [weak self] data in
-            guard let self, !self.launch.choosing else { return CalendarControl.error("busy") }
-            return self.control.respond(data, read: self.state, apply: self.apply)
+        do {
+            socket = try CalendarSocket(snapshot: snapshot) { [weak self] data in
+                guard let self, !self.launch.choosing else { return CalendarControl.error("busy") }
+                return self.control.respond(data, read: self.state, apply: self.apply)
+            }
+        } catch let error as POSIXError where error.code == .EBUSY || error.code == .EADDRINUSE {
+            // Another copy owns publication. Don't overwrite or clear its files.
+            launch.rejectDuplicate()
+            NSApp.terminate(nil)
+            return
+        } catch {
+            socket = nil // Keep native controls available when the web picker is unavailable.
         }
         if launch.canSync {
             update()
@@ -109,6 +118,7 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
         } else {
             note = t("Sharing paused · choose calendars and click Share",
                      "En pausa · elige calendarios y pulsa Compartir")
+            clear()
             menu()
         }
         if showChooser { choose() }
@@ -156,6 +166,7 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
     private func showPicker() {
         defer { launch.endChoosing() }
         guard authorized else {
+            clear()
             let alert = NSAlert()
             alert.messageText = t("Calendar access is off", "Acceso desactivado")
             alert.informativeText = t("Allow Full Access in System Settings → Privacy & Security → Calendars.",
@@ -166,7 +177,7 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
         let rows = calendarRows().map { (id: $0.id, label: $0.label) }
         let picker = CalendarPicker(rows: rows, selected: selection, spanish: spanish)
         guard picker.alert.runModal() == .alertFirstButtonReturn, !picker.selectedIDs.isEmpty else { return }
-        share(picker.selectedIDs)
+        _ = share(picker.selectedIDs, warn: true)
     }
 
     private func calendarRows() -> [CalendarRow] {
@@ -178,6 +189,7 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
 
     private func state() -> (CalendarCatalog, Bool) {
         let allowed = authorized
+        if !allowed { clear() }
         let catalog = CalendarCatalog(rows: allowed ? calendarRows() : [], selection: selection,
                                       authorized: allowed, enabled: launch.canSync, cleanupPending: cleanupPending)
         return (catalog, synced)
@@ -187,18 +199,26 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
         if ids.isEmpty { return stopSharing(warn: false) }
         guard authorized, launch.beginChoosing() else { return false }
         defer { launch.endChoosing() }
-        share(ids)
-        return true
+        return share(ids, warn: false)
     }
 
-    private func share(_ ids: [String]) {
+    private func share(_ ids: [String], warn: Bool) -> Bool {
+        // Invalidate the old selection before committing a change. A partial
+        // cleanup must never cause a later refresh to republish the old set.
+        if selection != ids && !clear() {
+            CalendarSelection.clear(from: defaults)
+            menu()
+            if warn { warnCleanup() }
+            return false
+        }
         CalendarSelection.save(ids, to: defaults)
         launch.confirmShare()
         update()
+        return true
     }
 
     @discardableResult
-    private func clear(warn: Bool = false) -> Bool {
+    private func clear() -> Bool {
         synced = false
         do {
             try snapshot.clear()
@@ -206,31 +226,38 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
             return true
         } catch {
             cleanupPending = true
-            note = t("Could not remove calendar copy · visible for up to 5 min",
-                     "No se pudo borrar la copia · visible hasta 5 min")
-            if warn {
-                let alert = NSAlert()
-                alert.alertStyle = .warning
-                alert.messageText = t("Could not remove the local calendar copy", "No se pudo borrar la copia local del calendario")
-                alert.informativeText = t("Signed-in family may still see events for up to five minutes. Try Stop sharing again.",
-                    "La familia podría seguir viendo los eventos hasta cinco minutos. Vuelve a elegir Dejar de compartir.")
-                alert.runModal()
-            }
+            note = t("Could not remove calendar copy · retry Stop sharing",
+                     "No se pudo borrar la copia · vuelve a elegir Dejar de compartir")
             return false
         }
     }
+    private func warnCleanup() {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = t("Could not remove the local calendar copy", "No se pudo borrar la copia local del calendario")
+        alert.informativeText = t("Signed-in family may still see events for up to 48 hours. Try Stop sharing again.",
+            "La familia podría seguir viendo los eventos hasta 48 horas. Vuelve a elegir Dejar de compartir.")
+        alert.runModal()
+    }
     @objc private func stop() { _ = stopSharing(warn: true) }
     private func stopSharing(warn: Bool) -> Bool {
-        CalendarSelection.clear(from: defaults)
         note = t("Sharing off · choose calendars", "Sin compartir · elige calendarios")
-        let removed = clear(warn: warn)
+        let removed = clear()
+        CalendarSelection.clear(from: defaults)
         menu()
+        if !removed && warn { warnCleanup() }
         return removed
     }
-    @objc private func quit() { NSApp.terminate(nil) }
+    @objc private func quit() {
+        launch.quit()
+        NSApp.terminate(nil)
+    }
     func applicationWillTerminate(_ notification: Notification) {
         socket = nil
-        if !launch.rejected { clear(warn: true) }
+        guard !launch.rejected else { return }
+        if !launch.keepOnTermination(synced: synced, authorized: authorized, selection: selection) {
+            if !clear() { warnCleanup() }
+        }
     }
 
     @objc private func update() {
@@ -262,6 +289,10 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
             Entry(title: event.title, start: event.startDate, end: event.endDate, allDay: event.isAllDay,
                   cancelled: event.status == .canceled, now: now, until: end)
         }.sorted { $0.start < $1.start }
+        guard authorized, selection == ids else {
+            clear()
+            return
+        }
         do {
             try snapshot.write(entries, now: now)
             cleanupPending = false
