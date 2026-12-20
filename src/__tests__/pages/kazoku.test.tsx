@@ -25,17 +25,17 @@ beforeEach(() => {
   globalThis.fetch = mock.mockReset()
 })
 
-test("Kazoku keeps its Japanese subtitle on the board and home link in both languages", () => {
+test("家族 precedes Kazoku on the board and home link in both languages", () => {
   render(<LanguageProvider><Masthead kazoku /><KazokuBanner /></LanguageProvider>)
   const header = screen.getByRole("banner")
   const link = screen.getByRole("link", { name: /Kazoku/ })
   for (const [language, description] of [["English", "Family calendar"], ["Español", "Calendario familiar"]]) {
     click(language)
-    expect(link).toHaveAccessibleName(new RegExp("Kazoku 家族 " + description))
+    expect(link).toHaveAccessibleName(new RegExp("家族 Kazoku " + description))
     for (const area of [header, link]) {
       const subtitle = within(area).getByText("家族")
       expect(subtitle).toHaveAttribute("lang", "ja")
-      expect(subtitle.previousElementSibling).toHaveTextContent("Kazoku")
+      expect(subtitle.nextElementSibling).toHaveTextContent("Kazoku")
     }
   }
 })

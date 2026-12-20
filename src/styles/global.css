@@ -1904,7 +1904,7 @@ body {
 }
 .kazoku-title [lang="ja"] {
   font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", serif;
-  font-size: inherit;
+  font-size: .5em;
   letter-spacing: normal;
 }
 .welcome__title .kazoku-title { margin-inline: auto; }
