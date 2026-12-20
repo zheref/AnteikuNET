@@ -32,6 +32,11 @@ export interface ServiceCardProps {
    * of the HTTP address; reachability still probes the HTTP address.
    */
   launchHref?: string | null
+  /**
+   * The "~"-shortened directory this service's files are served from, read live
+   * from launchd. Absent when unknown; never passed in WAN mode.
+   */
+  servedFrom?: string | null
 }
 
 /**
@@ -39,7 +44,7 @@ export interface ServiceCardProps {
  * stretched over the whole card, so selecting anywhere opens the service.
  * An inactive entry (not served yet) is listed with no link.
  */
-const ServiceCard: React.FC<ServiceCardProps> = ({ service, href, status, index, controls, launchHref }) => {
+const ServiceCard: React.FC<ServiceCardProps> = ({ service, href, status, index, controls, launchHref, servedFrom }) => {
   const { t } = useLanguage()
   const qrButton = React.useRef<HTMLButtonElement>(null)
   const [qrOpen, setQrOpen] = React.useState(false)
@@ -100,6 +105,16 @@ const ServiceCard: React.FC<ServiceCardProps> = ({ service, href, status, index,
         </p>
         <StatusPill status={shownStatus} />
       </div>
+      {servedFrom && service.active ? (
+        <p className="card__served" title={t("Served from", "Servido desde") + " " + servedFrom}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+          </svg>
+          <span className="card__served-label">{t("Served from", "Servido desde")}</span>
+          <code className="card__served-path">{servedFrom}</code>
+        </p>
+      ) : null}
       {expoUrl ? (
         <div className="card__qr">
           <button

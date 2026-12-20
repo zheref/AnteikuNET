@@ -7,6 +7,7 @@
  *   GET    /api/control                 public: whether control works here, and each
  *                                       controllable service's launchd state
  *   GET    /api/reachability/<id>       HTTPS dashboard only, 204 if a local HTTP app answers
+ *   GET    /api/paths                   public: each listed service's live served directory
  *   POST   /api/session                 sign in: {"user", "password"} -> session cookie
  *   DELETE /api/session                 sign out
  *   POST   /api/control/<id>/<action>   start | stop | restart one listed service
@@ -25,6 +26,7 @@ import { TLSSocket } from "node:tls"
 import { Credentials, LoginLimiter, Sessions, sameSecret } from "./auth.mts"
 import type { Controller, Snapshot } from "./control.mts"
 import { isAction } from "./control.mts"
+import { servedPaths } from "./paths.mts"
 
 export const COOKIE_NAME = "anteikunet_session"
 const cookieName = (secure: boolean) => secure ? "__Secure-" + COOKIE_NAME : COOKIE_NAME
@@ -66,6 +68,8 @@ export interface ApiOptions {
   hostAllowed?: (host: string) => boolean
   /** How long a request body may take to arrive (BODY_TIMEOUT_MS by default). */
   bodyTimeoutMs?: number
+  /** Card id -> live served directory; defaults to reading the listed launchd plists. */
+  servedPaths?: () => Record<string, string>
   now?: () => number
 }
 
@@ -188,6 +192,7 @@ export function createApi(options: ApiOptions): ApiHandler {
   const now = options.now ?? Date.now
   const ttl = options.snapshotTtlMs ?? 2000
   const hostAllowed = options.hostAllowed ?? ((host: string) => allowedHost(host))
+  const readPaths = options.servedPaths ?? (() => servedPaths())
   let cached: { at: number; value: Promise<Snapshot> } | null = null
   let credentialVersion: string | null | undefined
   let verifying = 0
@@ -300,6 +305,11 @@ export function createApi(options: ApiOptions): ApiHandler {
         if (method !== "GET" || !HTTP_PORTS.has(id)) throw new HttpError(404, "Not found.")
         if (!sameOrigin(req)) throw new HttpError(403, "Cross-site request refused.")
         send(res, await localReachable(id) ? 204 : 503, null)
+        return
+      }
+      if (pathname === "/api/paths") {
+        if (method !== "GET") throw new HttpError(405, "Method not allowed.", { Allow: "GET" })
+        send(res, 200, { paths: readPaths() })
         return
       }
       if (pathname === "/api/control") {
