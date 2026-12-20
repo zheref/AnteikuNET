@@ -123,6 +123,15 @@ function Section({ kind, board, submit }: { kind: Kind; board: Board; submit: Su
       {event && board.synced && <div className="k-sync">
         <span aria-hidden="true">↻ </span>Apple Calendar · {t("Synced", "Sincronizado")} {new Date(board.synced).toLocaleTimeString(locale, { timeStyle: "short", timeZone: board.zone })}
       </div>}
+      {event && board.ownerSource && <div className="k-calendar-picker">
+        <a href="anteikunet-kazoku://choose-calendars" aria-describedby="calendar-picker-hint">
+          {t("Choose calendars", "Elegir calendarios")}<span aria-hidden="true">↗</span>
+        </a>
+        <small id="calendar-picker-hint">{t(
+          "Use this link on the Mac Studio. It opens the app on this device. You can also select ☕ Kazoku → Choose calendars… in the menu bar.",
+          "Usa este enlace en el Mac Studio. Abre la app en este dispositivo. También puedes seleccionar ☕ Kazoku → Elegir calendarios… en la barra de menús."
+        )}</small>
+      </div>}
       {user && !draft && <button className="k-add" onClick={() => setDraft({ kind })}>+ {add}</button>}
       {draft && <HouseholdForm draft={draft} board={board} close={() => setDraft(undefined)}
         submit={async (body, invalid) => {

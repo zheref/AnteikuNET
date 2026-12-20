@@ -301,9 +301,16 @@ local ad hoc signature. macOS may ask for permission again after a rebuild.
    the aggregate count. The snapshot excludes calendar names and identifiers,
    notes, locations, invitees and links. Edit mirrored events in Apple Calendar.
    Events created in Kazoku stay local.
-3. To change your selection, open **☕ Kazoku → Choose calendars…**. Only saved
-   calendars start checked, including any calendar chosen in version 1.0.
-   **Share** replaces the selection with the checked calendars. **Cancel**
+3. On the Mac Studio, sign in to the Kazoku dashboard as the owner and click
+   **Choose calendars** in the events panel. Allow the browser to open
+   **Kazoku Calendar** if prompted. Only the owner sees this link. It opens
+   the picker on the device you use, so another device cannot open it remotely
+   on the Studio. If the browser blocks the link, use **☕ Kazoku → Choose
+   calendars…** in the Studio menu bar.
+
+   The link (`anteikunet-kazoku://choose-calendars`) carries no settings.
+   Only saved calendars start checked, including any calendar chosen in version
+   1.0. **Share** replaces the selection with the checked calendars. **Cancel**
    leaves it unchanged. **Stop sharing** clears the selection and the snapshot.
 4. Keep the app running while logged in. Add it to **System Settings → General →
    Login Items** for automatic startup. Use **☕ Kazoku** to check sync status

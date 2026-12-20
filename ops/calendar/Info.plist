@@ -8,6 +8,14 @@
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>2</string>
   <key>CFBundleShortVersionString</key><string>1.1</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>com.anteikunet.kazoku.calendar</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>CFBundleURLSchemes</key><array><string>anteikunet-kazoku</string></array>
+    </dict>
+  </array>
   <key>LSUIElement</key><true/>
   <key>NSCalendarsFullAccessUsageDescription</key>
   <string>Kazoku reads your chosen calendars to show titles and times to signed-in family on your home network. It never edits your calendars.</string>

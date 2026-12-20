@@ -1,6 +1,34 @@
 import AppKit
 import EventKit
 
+struct CalendarLaunch {
+    private var running = false
+    private var choosing = false
+    // AppKit can deliver URLs before launch completes. nil means a normal app launch.
+    private var initialRequest: Bool?
+
+    mutating func open(_ urls: [URL]) -> Bool {
+        let requested = urls.contains { $0.absoluteString == "anteikunet-kazoku://choose-calendars" }
+        if running { return requested }
+        initialRequest = requested || initialRequest == true
+        return false
+    }
+
+    mutating func finishLaunching(needsPicker: Bool) -> Bool {
+        guard !running else { return false }
+        running = true
+        return initialRequest ?? needsPicker
+    }
+
+    mutating func beginChoosing() -> Bool {
+        guard !choosing else { return false }
+        choosing = true
+        return true
+    }
+
+    mutating func endChoosing() { choosing = false }
+}
+
 @MainActor
 final class CalendarPicker: NSObject {
     private final class ListView: NSView {
@@ -72,15 +100,20 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
         .appendingPathComponent("Library/Application Support/AnteikuNET/kazoku/calendar.json"))
     private var selection: [String] { CalendarSelection.load(from: defaults) }
     private var authorized: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
+    private var launch = CalendarLaunch()
     private var timer: Timer?
     private var note = ""
     private var spanish: Bool { Locale.preferredLanguages.first?.hasPrefix("es") == true }
     private func t(_ en: String, _ es: String) -> String { spanish ? es : en }
 
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if launch.open(urls) { choose() }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         status.button?.title = "☕ Kazoku"
         update()
-        if selection.isEmpty || !authorized { choose() }
+        if launch.finishLaunching(needsPicker: selection.isEmpty || !authorized) { choose() }
         timer = Timer.scheduledTimer(timeInterval: 60, target: self, selector: #selector(update), userInfo: nil, repeats: true)
         NotificationCenter.default.addObserver(self, selector: #selector(changed),
             name: .EKEventStoreChanged, object: store)
@@ -107,23 +140,29 @@ final class CalendarAgent: NSObject, NSApplicationDelegate {
 
     @objc private func choose() {
         NSApp.activate(ignoringOtherApps: true)
-        if !authorized {
-            store.requestFullAccessToEvents { granted, _ in
-                Task { @MainActor in
-                    if granted { self.choose() }
-                    else {
-                        let alert = NSAlert()
-                        alert.messageText = self.t("Calendar access is off", "Acceso desactivado")
-                        alert.informativeText = self.t("Allow Full Access in System Settings → Privacy & Security → Calendars.",
-                            "Permite el acceso completo en Configuración del Sistema → Privacidad y seguridad → Calendarios.")
-                        alert.runModal()
-                    }
-                }
+        guard launch.beginChoosing() else { return }
+        if authorized {
+            showPicker()
+        } else {
+            store.requestFullAccessToEvents { _, _ in
+                Task { @MainActor in self.showPicker() }
             }
+        }
+    }
+
+    private func showPicker() {
+        defer { launch.endChoosing() }
+        guard authorized else {
+            let alert = NSAlert()
+            alert.messageText = t("Calendar access is off", "Acceso desactivado")
+            alert.informativeText = t("Allow Full Access in System Settings → Privacy & Security → Calendars.",
+                "Permite el acceso completo en Configuración del Sistema → Privacidad y seguridad → Calendarios.")
+            alert.runModal()
             return
         }
         let rows = store.calendars(for: .event).map {
-            (id: $0.calendarIdentifier, label: $0.source.title + " · " + $0.title)
+            let account = $0.source?.title ?? t("Unknown account", "Cuenta desconocida")
+            return (id: $0.calendarIdentifier, label: account + " · " + $0.title)
         }
         let picker = CalendarPicker(rows: rows, selected: selection, spanish: spanish)
         guard picker.alert.runModal() == .alertFirstButtonReturn, !picker.selectedIDs.isEmpty else { return }

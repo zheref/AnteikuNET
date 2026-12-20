@@ -153,6 +153,28 @@
 .k-day span:first-child { background: var(--text); color: var(--glass-fill-opaque); text-transform: uppercase; padding: .25rem; }
 .k-day b { font: 600 1.65rem Georgia, serif; padding: .25rem 0; }
 .k-sync { text-wrap: balance; color: var(--status-up-text); background: var(--status-up-fill); border-radius: .75rem; padding: .5rem .75rem; margin-top: 1rem; }
+.k-calendar-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .5rem;
+  margin-top: 1rem;
+  color: var(--text-secondary);
+}
+.k-calendar-picker a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-height: 44px;
+  padding: .5rem .75rem;
+  border-radius: 1rem;
+  background: var(--status-checking-fill);
+  color: var(--status-checking-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+.k-calendar-picker a:hover { text-decoration: underline; }
+.k-calendar-picker small { font-size: .875rem; line-height: 1.4; }
 .k-notice ul { display: grid; gap: .875rem; }
 .k-notice li, .k-notice li:last-child {
   padding: 1rem;
