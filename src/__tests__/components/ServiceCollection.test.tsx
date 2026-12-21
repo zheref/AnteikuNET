@@ -149,7 +149,8 @@ test("an inactive entry is listed but never linked and never status-checked", as
 
   expect(fetchImpl).toHaveBeenCalledTimes(1)
   expect(fetchImpl).toHaveBeenCalledWith("http://localhost:32400/web", expect.anything())
-  expect(screen.getAllByRole("link").map(a => a.textContent)).toEqual(["Plex"])
+  expect(screen.getByRole("link", { name: /Kazoku/ })).toHaveAttribute("href", "/kazoku/")
+  expect(within(screen.getByRole("list")).getAllByRole("link").map(a => a.textContent)).toEqual(["Plex"])
   expect(screen.getAllByRole("listitem")).toHaveLength(3)
   for (const name of ["Kro", "Ztyle"]) {
     const card = screen.getByRole("heading", { name }).closest("li") as HTMLElement

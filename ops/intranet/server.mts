@@ -24,7 +24,8 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http"
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path"
 import { allowedHost, createApi } from "./api.mts"
 import type { ApiHandler } from "./api.mts"
-import { CREDENTIALS_FILE, Credentials } from "./auth.mts"
+import { CREDENTIALS_FILE, Credentials, LoginLimiter } from "./auth.mts"
+import { createKazoku, homeConnection, homeRequest, kazokuResetCookies, STUDIO } from "./kazoku.mts"
 import { createController } from "./control.mts"
 
 export const CONTENT_TYPES: Record<string, string> = {
@@ -376,6 +377,16 @@ export function listen(server: Server, host: string, port: number): Promise<Serv
   })
 }
 
+// macOS permits this unprivileged job to bind low ports on the wildcard address.
+// Discard non-home connections before TLS or HTTP. Only the redirect listener
+// accepts a loopback connection for the local status command.
+export function restrictStudio(server: Server, redirect = false): void {
+  server.prependListener("connection", socket => {
+    if (redirect && socket.localAddress === "127.0.0.1" && socket.remoteAddress === "127.0.0.1") return
+    if (!homeConnection(socket)) socket.destroy()
+  })
+}
+
 export interface Process {
   once(signal: "SIGTERM" | "SIGINT", handler: () => void): unknown
 }
@@ -405,19 +416,39 @@ export async function runServe(
     throw new Error("https.json address does not match the TLS certificate")
   }
   const hasLanName = Boolean(leaf?.checkHost(LAN_NAME, { subject: "never", wildcards: false }))
-  const api = createApi({
+  // Only the installed, certificate-verified Studio job can open household storage.
+  const home = lan?.ip === STUDIO && (options.host === "0.0.0.0" || options.host === STUDIO)
+  // All owner sign-in routes check the same credential. Limit attempts together.
+  const ownerLimiter = new LoginLimiter()
+  const control = createApi({
     credentials,
+    limiter: ownerLimiter,
+    resetCookies: home ? kazokuResetCookies() : undefined,
     controller: createController({ uid, home: deps.home ?? homedir() }),
     hostAllowed: host => allowedHost(host) || (hasLanName && matchesLanName(host, 443)),
     log,
   })
+  const kazoku = home ? createKazoku(dirname(root), hasLanName, credentials, ownerLimiter, control.ownerSession) : null
+  const api: ApiHandler = (req, res, path) => kazoku && path.startsWith("/api/kazoku")
+    ? kazoku.handle(req, res, path) : control(req, res, path)
+  const handle = createHandler({ root, log, api })
   const server = certificate && key
-    ? createSecureServer({ cert: certificate, key: await readFile(key) }, createHandler({ root, log, api }))
+    ? createSecureServer({ cert: certificate, key: await readFile(key) }, (req, res) => {
+        if (home && !homeRequest(req, hasLanName)) return plain(res, 403, "Home network only")
+        res.setHeader("Content-Security-Policy", "frame-ancestors 'none'")
+        void handle(req, res)
+      })
     : createStaticServer({ root, log, api })
-  await listen(server, options.host, port)
-  log(`serving ${root} on ${cert ? "https" : "http"}://${options.host}:${port}/`)
+  if (kazoku) {
+    restrictStudio(server)
+    server.once("close", kazoku.close)
+  }
+  const host = options.host
+  await listen(server, host, port)
+  log(`serving ${root} on ${cert ? "https" : "http"}://${host}:${port}/`)
   if (lan) {
     const redirect = createRedirectServer(lan.ip, hasLanName)
+    if (home) restrictStudio(redirect, true)
     try {
       await listen(redirect, options.host, options.port)
     } catch (error) {

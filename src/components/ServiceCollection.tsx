@@ -6,6 +6,7 @@ import { fetchServedPaths, ServedPaths } from "../lib/paths"
 import { CHECK_INTERVAL_MS, FetchLike, Status } from "../lib/reachability"
 import { groupServices, portOf, resolveAddress, Service, ServiceGroup, shownAddress } from "../lib/services"
 import { useLanguage } from "./Language"
+import KazokuBanner from "./KazokuBanner"
 import HostBanner from "./HostBanner"
 import Masthead from "./Masthead"
 import ServiceToolbar from "./ServiceToolbar"
@@ -135,6 +136,7 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
       <noscript>
         <p className="footnote">{t("Live status needs JavaScript.", "Activa JavaScript para ver el estado en vivo.")}</p>
       </noscript>
+      {!wan && !term && <KazokuBanner />}
       <HostBanner />
       {unsupported ? panel : null}
       <ServiceToolbar

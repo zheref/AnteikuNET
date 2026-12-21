@@ -1,9 +1,11 @@
 import * as React from "react"
 import { useLanguage } from "./Language"
+import KazokuTitle from "./KazokuTitle"
 import InstallApp from "./InstallApp"
 import SchemeToggle from "./SchemeToggle"
 
 interface MastheadProps {
+  kazoku?: boolean
   summary?: string
   health?: "up" | "down"
   lastChecked?: Date | null
@@ -33,7 +35,7 @@ function UpdatedAgo({ checked }: { checked: Date }) {
   return <time dateTime={checked.toISOString()}>{t("Updated", "Actualizado")} {ago}</time>
 }
 
-const Masthead: React.FC<MastheadProps> = ({ summary, health, lastChecked, children }) => {
+const Masthead: React.FC<MastheadProps> = ({ summary, health, lastChecked, children, kazoku }) => {
   const { language, select, t, locale } = useLanguage()
   const bar = React.useRef<HTMLDivElement>(null)
   const brand = React.useRef<HTMLHeadingElement>(null)
@@ -130,7 +132,8 @@ const Masthead: React.FC<MastheadProps> = ({ summary, health, lastChecked, child
       </div>
       <div className="welcome">
         <p className="welcome__date">{date}</p>
-        <p className="welcome__title">{t("Welcome home.", "Estás en casa.")}</p>
+        <p className="welcome__title">{kazoku ? <KazokuTitle /> : t("Welcome home.", "Estás en casa.")}</p>
+        {kazoku && <a className="kazoku-back" href="/">{t("← Services", "← Servicios")}</a>}
         {summary && (
           <>
             <p className="summary" data-health={health} aria-live="polite">{summary}</p>
