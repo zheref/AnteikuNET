@@ -80,6 +80,14 @@
       "group": "Native",
       "active": false,
       "descriptionEs": "App para Apple TV"
+    },
+    {
+      "name": "Friday",
+      "icon": "/icons/dashboard.svg",
+      "address": "http://{host}:3130/",
+      "description": "Project & context workspace · Sign-in required",
+      "group": "Web",
+      "descriptionEs": "Espacio de proyectos y contexto · Requiere iniciar sesión"
     }
   ]
 }

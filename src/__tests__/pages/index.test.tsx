@@ -60,7 +60,7 @@ test("Web and Native filter the intranet catalog by platform without changing se
   expect(names()).toEqual(["GymKai (Expo Go)", "Ztyle (Expo Go)", "AnteikuTV"])
   expect(screen.queryByRole("link", { name: "AnteikuTV" })).toBeNull()
   fireEvent.click(screen.getByRole("button", { name: "Web" }))
-  expect(names()).toEqual(["Almighty", "GymKai", "Filo", "Kro Web", "Ztyle", "SwiftCheats"])
+  expect(names()).toEqual(["Almighty", "GymKai", "Filo", "Kro Web", "Ztyle", "SwiftCheats", "Friday"])
   expect(screen.getByRole("link", { name: "Almighty" })).toHaveAttribute("href", "https://192.168.1.81:4778/")
   expect(screen.queryByRole("button", { name: "All products" })).toBeNull()
   fireEvent.click(screen.getByRole("button", { name: "WAN" }))
