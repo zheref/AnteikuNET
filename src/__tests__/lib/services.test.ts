@@ -35,6 +35,11 @@ describe("parseServices", () => {
     expect(byName.AnteikuNET).toBeUndefined()
     // watchman binds one LAN address only, so its entry names that address rather than {host}.
     expect(byName.Almighty).toMatchObject({ active: true, address: "https://192.168.1.81:4778/" })
+    // Alfred runs on another machine, so its entry names that machine rather than {host}.
+    expect(byName.Alfred).toMatchObject({
+      active: true, address: "https://192.168.1.84:8443/", health: "https://192.168.1.84:8443/up", group: "Web",
+    })
+    expect(services.filter(s => s.health).map(s => s.name)).toEqual(["Alfred"])
     expect(byName["GymKai"]).toMatchObject({ active: true, address: "http://{host}:3048/" })
     expect(byName["GymKai (Expo Go)"]).toMatchObject({ active: true, address: "http://{host}:8082/" })
     expect(byName["Filo"]).toMatchObject({ active: true, address: "http://{host}:3070/" })
@@ -44,7 +49,7 @@ describe("parseServices", () => {
     expect(byName["SwiftCheats"]).toMatchObject({ active: true, address: "http://{host}:3120/" })
     // AnteikuTV is a tvOS app: listed, with no web service to link or check.
     expect(byName["AnteikuTV"]).toMatchObject({ active: false, address: null, port: null })
-    expect(services.filter(s => s.active)).toHaveLength(8)
+    expect(services.filter(s => s.active)).toHaveLength(9)
     expect(services.filter(s => !s.active).map(s => s.name)).toEqual(["AnteikuTV"])
   })
 
@@ -52,6 +57,7 @@ describe("parseServices", () => {
     const ports = Object.fromEntries(parseServices(servicesData).map(s => [s.name, s.port]))
     expect(ports).toEqual({
       Almighty: 4778,
+      Alfred: 8443,
       GymKai: 3048,
       "GymKai (Expo Go)": 8082,
       Filo: 3070,
@@ -145,6 +151,26 @@ describe("parseServices", () => {
     [{ services: [entry({ active: false, address: "http://" })] }, /is not a valid URL/],
   ])("refuses malformed data %#", (raw, message) => {
     expect(() => parseServices(raw)).toThrow(message)
+  })
+})
+
+describe("health", () => {
+  test("is optional", () => {
+    expect(parseServices({ services: [entry()] })[0]).not.toHaveProperty("health")
+  })
+
+  test.each(["https://192.168.1.20:8443/up", "http://{host}:32400/identity"])("accepts %s, leaving the address and port alone", health => {
+    expect(parseServices({ services: [entry({ health })] })[0]).toMatchObject({
+      health, address: "http://{host}:32400/web", port: 32400,
+    })
+  })
+
+  test.each([
+    "", "   ", 8443, null, "/up", "192.168.1.20:8443/up", "ftp://x/up", "exp://{host}:8443", "javascript:alert(1)",
+    "https://", "https://{host}:abc/up", "https://{host}/ up", " https://{host}/up", "https://{host}/up\n",
+    "https://name:secret@{host}/up", "https://name@{host}/up",
+  ])("refuses %j", health => {
+    expect(() => parseServices({ services: [entry({ health })] })).toThrow(/services\[0\]\.health must be an http\(s\) URL/)
   })
 })
 

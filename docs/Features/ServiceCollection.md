@@ -1,7 +1,7 @@
 # Service collection
 
-The home page lists every service the Mac Studio hosts as a glass card and shows
-whether each one answers. Source: ANT#1
+The home page lists the home network's services as glass cards and shows whether each one
+answers. All of them run on the Mac Studio except Alfred, which runs on another machine. Source: ANT#1
 (https://github.com/zheref/AnteikuNET/issues/1).
 
 ## Behaviour
@@ -12,13 +12,21 @@ whether each one answers. Source: ANT#1
   opened on, so the list keeps working if the Mac Studio's LAN address changes. Until that
   happens (server HTML, or no JavaScript) the card shows no link and the token is never shown.
 - A service that binds only one interface uses a literal address instead of `{host}` (Almighty is linked at `192.168.1.81`).
+  So does a service on another machine (Alfred is linked at `192.168.1.84`). If that machine's
+  address changes, its entry must be edited.
+- An entry may add `health`, an http(s) URL that only the status check uses, in place of the
+  address. It is for a service whose pages refuse requests from other sites, which would
+  otherwise always look down. It may use `{host}`, but not credentials or whitespace. The card
+  never links or shows it, and the WAN view ignores it and checks the `wan` address.
+- Alfred's card has no service controls, because launchd on the Mac Studio does not run it. Its
+  status is "Down" on a device that does not trust Alfred's certificate, even while it runs.
 - Every card states its port in words ("Port 4778"), read from the address (80/443 when it names
   none) or from the entry's own `port` when it has no address; an entry with neither shows
   "No web port". A stated `port` must match the address.
 - An entry with `"active": false` is a catalog product not served on the intranet yet: it is
   listed with a "Not served yet" pill, never linked and never status-checked, may leave out its
   address, and is left out of the up count. The summary then reads, for example,
-  "8 of 8 services up · 1 not served yet".
+  "9 of 9 services up · 1 not served yet".
 - The café header shows the visitor’s local date and a live summary of all active services.
   Search by name, description, address or port. The group filters and grid/list switch only
   change the visible cards. All active services keep checking in the background.
@@ -38,7 +46,7 @@ whether each one answers. Source: ANT#1
 - Every card starts as "Checking" and becomes "Up" or "Down". The browser re-checks every
   20 seconds, and gives each request up to 8 seconds, so a change shows within 30 seconds.
   A hidden tab skips its checks and re-checks when it is shown again.
-- A malformed entry (a missing field, an address that is not a valid http(s) URL, a port out of
+- A malformed entry (a missing field, an address or `health` that is not a valid http(s) URL, a port out of
   range or disagreeing with its address) fails the build.
 - With reduced motion, movement becomes a short fade. With reduced transparency or more
   contrast, the glass becomes opaque and the text keeps its contrast.
