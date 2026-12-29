@@ -272,6 +272,23 @@ test("every icon in the repository data file is a local image under static/icons
   }
 })
 
+test("the Friday card shows Friday's own mark, a self-contained full-bleed SVG; dashboard.svg stays", () => {
+  const fs = require("fs")
+  const path = require("path")
+  const icons = path.join(__dirname, "../../../static/icons")
+  const byName = Object.fromEntries(parseServices(servicesData).map(s => [s.name, s]))
+  expect(byName["Friday"].icon).toBe("/icons/friday.svg")
+  const svg: string = fs.readFileSync(path.join(icons, "friday.svg"), "utf8")
+  expect(svg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 512 512"/)
+  // Full bleed: the card's own radius rounds it, like the other product marks (filo.svg).
+  expect(svg).toMatch(/<rect id="tile" width="512" height="512" fill=/)
+  expect(svg).not.toMatch(/ rx="\d+"[^>]*id="tile"|id="tile"[^>]* rx=/)
+  // Nothing fetched or run from inside the icon.
+  expect(svg).not.toMatch(/<script|<image|<foreignObject|href=|@import|url\((?!#)/i)
+  // The generic dashboard glyph is kept for any other card that wants it.
+  expect(fs.existsSync(path.join(icons, "dashboard.svg"))).toBe(true)
+})
+
 test.each(["http://example.org", "https://{host}/", "https://name:secret@example.org", ""])(
   "rejects unsuitable WAN URLs (%s)", wan => {
     expect(() => parseServices({ services: [entry({ wan })] })).toThrow(/wan/)

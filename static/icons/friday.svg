@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>Friday</title>
+  <!-- Master icon: a work briefcase whose clasp is Friday's AI core. scripts/gen-icons.mjs renders every PNG / ICO from this file; edit here, then run npm run icons. -->
+  <defs>
+    <linearGradient id="friday-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1a202b"/>
+      <stop offset="1" stop-color="#0b0d12"/>
+    </linearGradient>
+    <linearGradient id="friday-case" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#161b24"/>
+      <stop offset="1" stop-color="#0f1319"/>
+    </linearGradient>
+    <radialGradient id="friday-glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect id="tile" width="512" height="512" fill="url(#friday-bg)"/>
+  <g id="mark" transform="translate(256 260) scale(0.86) translate(-256 -260)">
+    <path id="handle" d="M200 178v-24a28 28 0 0 1 28-28h56a28 28 0 0 1 28 28v24" fill="none" stroke="#22d3ee" stroke-width="28" stroke-linecap="round"/>
+    <rect id="case" x="102" y="178" width="308" height="216" rx="46" fill="url(#friday-case)" stroke="#22d3ee" stroke-width="28"/>
+    <path id="band" d="M118 272h88M306 272h88" stroke="#22d3ee" stroke-opacity="0.5" stroke-width="14" stroke-linecap="round"/>
+    <circle id="halo" cx="256" cy="272" r="96" fill="url(#friday-glow)"/>
+    <circle id="ring" cx="256" cy="272" r="44" fill="#0b0d12" stroke="#22d3ee" stroke-width="18"/>
+    <circle id="core" cx="256" cy="272" r="18" fill="#f59e0b"/>
+  </g>
+</svg>
