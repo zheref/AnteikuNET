@@ -84,7 +84,7 @@
     {
       "name": "Friday",
       "icon": "/icons/friday.svg",
-      "address": "http://{host}:3130/",
+      "address": "https://{host}:3131/",
       "description": "Project & context workspace · Sign-in required",
       "group": "Web",
       "descriptionEs": "Espacio de proyectos y contexto · Requiere iniciar sesión"
