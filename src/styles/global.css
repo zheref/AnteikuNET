@@ -1895,6 +1895,53 @@ body {
   }
 }
 
+/* ---- Served-from paths ------------------------------------------------------
+ * A quiet monospace row naming the directory a service's files are served
+ * from. It sits above the card's stretched link so the path can be selected.
+ */
+
+.card__served {
+  position: relative;
+  z-index: 1;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.4375rem;
+  margin: 0;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 0.78125rem;
+  line-height: 1.4;
+}
+
+.card__served svg {
+  flex: none;
+  align-self: center;
+  opacity: 0.8;
+}
+
+.card__served-label {
+  flex: none;
+  font-weight: 600;
+}
+
+.card__served-path {
+  min-width: 0;
+  max-width: 100%;
+  -webkit-user-select: text;
+  user-select: text;
+  font-family: "SFMono-Regular", Menlo, Consolas, monospace;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.grid--tiles .card__served {
+  justify-content: center;
+  font-size: 0.71875rem;
+}
+
 .kazoku-title {
   display: grid;
   width: fit-content;

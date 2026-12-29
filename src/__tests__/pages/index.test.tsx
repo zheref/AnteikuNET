@@ -32,7 +32,7 @@ test("renders the AnteikuNET collection from the data file (AC-1, AC-6)", async 
     expect(card.querySelector(".card__port")?.textContent).toMatch(/^(Port \d+|No web port)$/)
     if (s.active) {
       expect(screen.getByRole("link", { name: s.name })).toHaveAttribute("href", s.address!.replace("{host}", servicesData.lanHost))
-      expect(card.querySelector("code.card__address-text")).toHaveTextContent(servicesData.lanHost)
+      expect(card.querySelector("code.card__address-text")).toHaveTextContent(new URL(s.address!.replace("{host}", servicesData.lanHost)).host)
       expect(card.querySelector(".card__port svg")).toHaveAttribute("aria-hidden", "true")
     } else {
       expect(screen.queryByRole("link", { name: s.name })).toBeNull()
@@ -60,11 +60,17 @@ test("Web and Native filter the intranet catalog by platform without changing se
   expect(names()).toEqual(["GymKai (Expo Go)", "Ztyle (Expo Go)", "AnteikuTV"])
   expect(screen.queryByRole("link", { name: "AnteikuTV" })).toBeNull()
   fireEvent.click(screen.getByRole("button", { name: "Web" }))
-  expect(names()).toEqual(["Almighty", "GymKai", "Filo", "Kro Web", "Ztyle", "SwiftCheats", "Friday"])
+  expect(names()).toEqual(["Almighty", "Alfred", "GymKai", "Filo", "Kro Web", "Ztyle", "SwiftCheats", "Friday"])
   expect(screen.getByRole("link", { name: "Almighty" })).toHaveAttribute("href", "https://192.168.1.81:4778/")
+  expect(screen.getByRole("link", { name: "Alfred" })).toHaveAttribute("href", "https://192.168.1.84:8443/")
+  const checked = () => (globalThis.fetch as jest.Mock).mock.calls.map(([url]) => url)
+  expect(checked()).toContain("https://192.168.1.84:8443/up")
+  expect(checked()).not.toContain("https://192.168.1.84:8443/")
   expect(screen.queryByRole("button", { name: "All products" })).toBeNull()
+  ;(globalThis.fetch as jest.Mock).mockClear()
   fireEvent.click(screen.getByRole("button", { name: "WAN" }))
   await act(async () => {})
+  expect(checked().some(url => url.includes("192.168.1.84"))).toBe(false)
   expect(apps().getAllByRole("link").map(link => link.getAttribute("href"))).toEqual([
     "https://gymk.ai/", "https://filo.instarti.us/", "https://kroapp.com/", "https://ztyle.zheref.io/", "https://swiftcheats.zheref.dev/",
   ])

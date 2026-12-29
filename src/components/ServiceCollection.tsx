@@ -2,6 +2,7 @@ import * as React from "react"
 import { ServiceControl, useServiceControl } from "../hooks/useServiceControl"
 import { useServiceStatus } from "../hooks/useServiceStatus"
 import type { ApiFetch } from "../lib/control"
+import { fetchServedPaths, ServedPaths } from "../lib/paths"
 import { CHECK_INTERVAL_MS, FetchLike, Status } from "../lib/reachability"
 import { groupServices, portOf, resolveAddress, Service, ServiceGroup, shownAddress } from "../lib/services"
 import { useLanguage } from "./Language"
@@ -34,6 +35,8 @@ export interface ServiceCollectionViewProps extends React.PropsWithChildren {
   lastChecked: Date | null
   /** Service control (ANT#9); without it the collection is view-only. */
   control?: ServiceControl
+  /** Live served directory per card id (LAN only); absent or empty shows none. */
+  servedPaths?: ServedPaths
 }
 
 function controlsFor(control: ServiceControl | undefined, service: Service): CardControls | undefined {
@@ -67,6 +70,7 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
   statuses,
   lastChecked,
   control,
+  servedPaths = {},
   children,
 }) => {
   const { t } = useLanguage()
@@ -181,6 +185,7 @@ export const ServiceCollectionView: React.FC<ServiceCollectionViewProps> = ({
                   status={service.active ? (statuses[service.id] ?? "checking") : "inactive"}
                   index={index++}
                   controls={wan ? undefined : controlsFor(control, service)}
+                  servedFrom={wan || !service.active ? null : servedPaths[service.id] ?? null}
                 />
               ))}
             </ul>
@@ -200,7 +205,7 @@ const ServiceCollection: React.FC<ServiceCollectionProps> = ({ services, interva
   const platforms = React.useMemo(() => groupServices(services), [services])
   const catalog = React.useMemo(() => wan
     ? services.flatMap(service => service.wan
-      ? [{ ...service, address: service.wan, port: portOf(service.wan), active: true }]
+      ? [{ ...service, address: service.wan, health: undefined, port: portOf(service.wan), active: true }]
       : [])
     : services, [services, wan])
   const hrefs = React.useMemo(() => Object.fromEntries(catalog.map(s =>
@@ -211,11 +216,12 @@ const ServiceCollection: React.FC<ServiceCollectionProps> = ({ services, interva
     s.active && s.launch ? [[s.id, resolveAddress(s.launch, host)]] : [],
   )), [services, host])
   // Only active entries are status-checked; an inactive one is never fetched.
-  const targets = React.useMemo(() => catalog.filter(s => s.active).map(s => ({
-    id: s.id,
+  const targets = React.useMemo(() => catalog.filter(s => s.active).map(s => {
+    // The health URL is LAN-only: the WAN catalog above drops it with the LAN address.
+    const url = s.health ? resolveAddress(s.health, host) : hrefs[s.id]
     // Browsers block insecure fetches from a secure page. Keep the actual links intact.
-    url: secureOrigin && hrefs[s.id]?.startsWith("http:") ? "/api/reachability/" + s.id : hrefs[s.id],
-  })), [catalog, hrefs, secureOrigin])
+    return { id: s.id, url: secureOrigin && url && /^http:/i.test(url) ? "/api/reachability/" + s.id : url }
+  }), [catalog, hrefs, host, secureOrigin])
   const { statuses, lastChecked, recheck } = useServiceStatus(targets, { intervalMs, fetchImpl })
   const groups = React.useMemo(() => groupServices(catalog), [catalog])
   // After an action, re-check reachability at once and again shortly after, as a service
@@ -228,6 +234,24 @@ const ServiceCollection: React.FC<ServiceCollectionProps> = ({ services, interva
     followUps.current = [setTimeout(recheck, 4000), setTimeout(recheck, 10000)]
   }, [recheck])
   const control = useServiceControl({ fetchImpl: apiFetch, intervalMs: intervalMs ?? CHECK_INTERVAL_MS, onSettled })
+  // Live served paths: read on load, on the status interval, and again after every
+  // reachability check (so Recheck and post-action follow-ups refresh them too).
+  const [servedPaths, setServedPaths] = React.useState<ServedPaths>({})
+  React.useEffect(() => {
+    let alive = true
+    const read = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return
+      void fetchServedPaths(apiFetch).then(next => {
+        if (alive) setServedPaths(next)
+      })
+    }
+    read()
+    const timer = setInterval(read, intervalMs ?? CHECK_INTERVAL_MS)
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [apiFetch, intervalMs, lastChecked])
 
   return (
     <ServiceCollectionView
@@ -240,6 +264,7 @@ const ServiceCollection: React.FC<ServiceCollectionProps> = ({ services, interva
       statuses={statuses}
       lastChecked={lastChecked}
       control={control}
+      servedPaths={servedPaths}
     >
       {children}
     </ServiceCollectionView>
