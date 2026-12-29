@@ -11,6 +11,15 @@
       "descriptionEs": "Watchman · Requiere iniciar sesión"
     },
     {
+      "name": "Alfred",
+      "icon": "/icons/alfred.svg",
+      "address": "https://192.168.1.84:8443/",
+      "health": "https://192.168.1.84:8443/up",
+      "description": "Private AI · Sign-in required",
+      "group": "Web",
+      "descriptionEs": "IA privada · Requiere iniciar sesión"
+    },
+    {
       "name": "GymKai",
       "icon": "/icons/gymkai.svg",
       "address": "http://{host}:3048/",

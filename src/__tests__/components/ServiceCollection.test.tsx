@@ -160,6 +160,35 @@ test("an inactive entry is listed but never linked and never status-checked", as
   expect(screen.getByText("1 of 1 service up · 2 not served yet")).toBeInTheDocument()
 })
 
+test("a health URL is checked instead of the address on the LAN only, and is never linked or shown", async () => {
+  const catalog = parseServices({
+    services: [
+      { name: "Plex", icon: "🎬", address: "http://{host}:32400/web", description: "Media server" },
+      { name: "Vault", icon: "🔒", address: "https://192.168.1.20:8443/", health: "https://{host}:8443/up", description: "Private", wan: "https://vault.example/" },
+    ],
+  })
+  const fetchImpl = jest.fn((_url: string) => Promise.resolve())
+  const checked = () => fetchImpl.mock.calls.map(([url]) => url)
+  const vault = () => screen.getByRole("link", { name: "Vault" })
+  const { container } = render(<ServiceCollection services={catalog} hostname="10.0.0.5" fetchImpl={fetchImpl} />)
+  await flush()
+  expect(checked()).toEqual(["http://10.0.0.5:32400/web", "https://10.0.0.5:8443/up"])
+  expect(vault()).toHaveAttribute("href", "https://192.168.1.20:8443/")
+  expect(screen.getByText("192.168.1.20:8443")).toBeInTheDocument()
+  expect(container.innerHTML).not.toContain("8443/up")
+
+  fetchImpl.mockClear()
+  fireEvent.click(screen.getByRole("button", { name: "WAN" }))
+  await flush()
+  expect(checked()).toEqual(["https://vault.example/"])
+  expect(vault()).toHaveAttribute("href", "https://vault.example/")
+
+  fetchImpl.mockClear()
+  fireEvent.click(screen.getByRole("button", { name: "LAN" }))
+  await flush()
+  expect(checked()).toContain("https://10.0.0.5:8443/up")
+})
+
 test("search finds an inactive product by its displayed address without linking or polling it", async () => {
   const fetchImpl = jest.fn(() => Promise.resolve())
   const catalog = parseServices({

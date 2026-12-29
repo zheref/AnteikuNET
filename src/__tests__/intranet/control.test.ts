@@ -52,6 +52,8 @@ describe("the fixed list (AC-5)", () => {
     const ids = parseServices(servicesData).map((s) => s.id)
     for (const id of Object.keys(CONTROLLABLE)) expect(ids).toContain(id)
     expect(CONTROLLABLE).not.toHaveProperty("almighty")
+    // Alfred runs on another machine, out of this launchd's reach.
+    expect(CONTROLLABLE).not.toHaveProperty("alfred")
     expect(CONTROLLABLE).not.toHaveProperty("explore-almighty")
     expect(CONTROLLABLE).not.toHaveProperty("anteikunet")
     for (const label of Object.values(CONTROLLABLE)) expect(label).toMatch(/^com\.zheref\.lan\.[a-z-]+\.(web|expo)$/)

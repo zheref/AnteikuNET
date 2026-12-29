@@ -2,7 +2,7 @@
   "id": "/",
   "name": "AnteikuNET",
   "short_name": "AnteikuNET",
-  "description": "Your home for apps and services on the Mac Studio.",
+  "description": "Your home for apps and services on the home network.",
   "lang": "en",
   "start_url": "/",
   "scope": "/",

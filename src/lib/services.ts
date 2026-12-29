@@ -25,6 +25,12 @@ export interface Service {
    * URL used for the port and the reachability check.
    */
   launch?: string
+  /**
+   * Optional http(s) URL the LAN status check asks instead of the address, for
+   * a service whose own pages refuse requests from other sites. May contain
+   * {host}. Never linked or shown.
+   */
+  health?: string
   wan?: string
   group?: string
   /**
@@ -88,6 +94,13 @@ export function isValidLaunch(launch: string): boolean {
   }
 }
 
+/** True when a health URL is http(s), has no whitespace or credentials, and parses once {host} stands for a real host. */
+function isValidHealth(health: string): boolean {
+  if (!/^https?:\/\//i.test(health) || !isValidAddress(health)) return false
+  const url = new URL(health.split(HOST_TOKEN).join("example.invalid"))
+  return url.username === "" && url.password === ""
+}
+
 /** Validate the raw data file and return typed services, in file order. */
 export function parseServices(raw: unknown): Service[] {
   if (!isRecord(raw) || !Array.isArray(raw.services)) {
@@ -136,6 +149,9 @@ export function parseServices(raw: unknown): Service[] {
         throw new Error(`services[${index}].launch is not a valid URL`)
       }
     }
+    if (entry.health !== undefined && (typeof entry.health !== "string" || !isValidHealth(entry.health))) {
+      throw new Error(`services[${index}].health must be an http(s) URL without credentials or whitespace when present`)
+    }
     const active = entry.active !== false
     let address: string | null = null
     if (entry.address !== undefined || active) {
@@ -179,6 +195,7 @@ export function parseServices(raw: unknown): Service[] {
       ...(typeof entry.descriptionEs === "string" ? { descriptionEs: entry.descriptionEs.trim() } : {}),
       ...(typeof entry.wan === "string" ? { wan: entry.wan } : {}),
       ...(launch !== undefined ? { launch } : {}),
+      ...(typeof entry.health === "string" ? { health: entry.health } : {}),
       ...(typeof entry.group === "string" ? { group: entry.group.trim() } : {}),
       port,
       active,
