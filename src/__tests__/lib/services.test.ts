@@ -50,7 +50,7 @@ describe("parseServices", () => {
     expect(byName["Friday"]).toMatchObject({ active: true, address: "https://{host}:3131/" })
     // AnteikuTV is a tvOS app: listed, with no web service to link or check.
     expect(byName["AnteikuTV"]).toMatchObject({ active: false, address: null, port: null })
-    expect(services.filter(s => s.active)).toHaveLength(9)
+    expect(services.filter(s => s.active)).toHaveLength(10)
     expect(services.filter(s => !s.active).map(s => s.name)).toEqual(["AnteikuTV"])
   })
 
