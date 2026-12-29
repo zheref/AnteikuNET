@@ -21,5 +21,5 @@ const IndexPage: React.FC<PageProps> = () => (
 export default IndexPage
 
 export const Head: HeadFC = () => (
-  <SiteHead title="AnteikuNET" description="The services running on the Mac Studio, with live status." />
+  <SiteHead title="AnteikuNET" description="The services running on the home network, with live status." />
 )

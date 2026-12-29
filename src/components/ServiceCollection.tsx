@@ -205,7 +205,7 @@ const ServiceCollection: React.FC<ServiceCollectionProps> = ({ services, interva
   const platforms = React.useMemo(() => groupServices(services), [services])
   const catalog = React.useMemo(() => wan
     ? services.flatMap(service => service.wan
-      ? [{ ...service, address: service.wan, port: portOf(service.wan), active: true }]
+      ? [{ ...service, address: service.wan, health: undefined, port: portOf(service.wan), active: true }]
       : [])
     : services, [services, wan])
   const hrefs = React.useMemo(() => Object.fromEntries(catalog.map(s =>
@@ -216,11 +216,12 @@ const ServiceCollection: React.FC<ServiceCollectionProps> = ({ services, interva
     s.active && s.launch ? [[s.id, resolveAddress(s.launch, host)]] : [],
   )), [services, host])
   // Only active entries are status-checked; an inactive one is never fetched.
-  const targets = React.useMemo(() => catalog.filter(s => s.active).map(s => ({
-    id: s.id,
+  const targets = React.useMemo(() => catalog.filter(s => s.active).map(s => {
+    // The health URL is LAN-only: the WAN catalog above drops it with the LAN address.
+    const url = s.health ? resolveAddress(s.health, host) : hrefs[s.id]
     // Browsers block insecure fetches from a secure page. Keep the actual links intact.
-    url: secureOrigin && hrefs[s.id]?.startsWith("http:") ? "/api/reachability/" + s.id : hrefs[s.id],
-  })), [catalog, hrefs, secureOrigin])
+    return { id: s.id, url: secureOrigin && url && /^http:/i.test(url) ? "/api/reachability/" + s.id : url }
+  }), [catalog, hrefs, host, secureOrigin])
   const { statuses, lastChecked, recheck } = useServiceStatus(targets, { intervalMs, fetchImpl })
   const groups = React.useMemo(() => groupServices(catalog), [catalog])
   // After an action, re-check reachability at once and again shortly after, as a service
